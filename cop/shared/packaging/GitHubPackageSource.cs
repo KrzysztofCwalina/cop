@@ -154,10 +154,14 @@ public class GitHubPackageSource
         }
 
         return packageRef.Version ?? (packageRef.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
-            && packageRef.Owner.Equals("KrzysztofCwalina", StringComparison.OrdinalIgnoreCase)
-            && packageRef.Repo.Equals("cop", StringComparison.OrdinalIgnoreCase)
-                ? $"v{ProviderCompatibility.HostVersion}" : null);
+            ? GetFeedReleaseRef(packageRef.Owner, packageRef.Repo) : null);
     }
+
+    /// <summary>Returns the release ref for feeds whose provider packages must match this host.</summary>
+    public static string? GetFeedReleaseRef(string owner, string repo) =>
+        owner.Equals("KrzysztofCwalina", StringComparison.OrdinalIgnoreCase)
+        && repo.Equals("cop", StringComparison.OrdinalIgnoreCase)
+            ? $"v{ProviderCompatibility.HostVersion}" : null;
 
     /// <summary>
     /// Lists all packages in the packages folder, recursing into group folders.
@@ -196,7 +200,6 @@ public class GitHubPackageSource
         }
 
         List<GitHubContentItem> dirs = items.Where(i => i.Type == "dir").ToList();
-        HashSet<string> files = items.Where(i => i.Type == "file").Select(i => i.Name).ToHashSet();
 
         foreach (GitHubContentItem? dir in dirs)
         {
@@ -209,15 +212,12 @@ public class GitHubPackageSource
             bool isPackage = await IsGitHubPackageAsync(owner, repo, dir.Path, dir.Name, ct);
             if (isPackage)
             {
-                if (isPackage)
-            {
                 packages.Add(dir.Name);
             }
             else
             {
                 // Group folder — recurse
                 await CollectPackagesAsync(owner, repo, dir.Path, packages, ct);
-            }
             }
         }
     }

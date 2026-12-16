@@ -28,6 +28,10 @@ download `cop-rust-<rid>.zip` for your platform and extract its
 occurs automatically. Remove that archive to opt out; existing user-cache entries
 alone never enable the frontend.
 
+On Windows ARM64, use `cop-rust-win-arm64.zip` with the ARM64 Cop executable. The
+Windows ARM64 CI job builds and smoke-tests this archive on a native runner and
+uploads it as a workflow artifact for release packaging.
+
 The optional bundle includes compatible standard-library sources and does not depend on
 the `rust-analyzer` rustup component. On first Rust source demand, Cop extracts
 only the helper and its notices to a content-addressed user cache and validates their
@@ -121,6 +125,12 @@ Run `cop init` once, in your **repository root** (not in `src/` or any other sub
 ```bash
 cop init
 ```
+
+For GitHub Copilot cloud agent, run `cop init --cloud` instead and commit the generated
+instructions and setup workflow to the default branch. The workflow installs the base
+CLI on Ubuntu x64. Inline modules, test-code flags, Cargo facts, and explicit unsafe
+blocks work in structural mode; semantic rules need the optional `linux-x64` frontend
+bundle beside the runner's `cop` executable. See [`cop init --cloud`](../cli-reference.md#cop-init---cloud).
 
 This generates instruction files (`.github/copilot-instructions.md`, `AGENTS.md`) that teach
 **GitHub Copilot** how to write and run cop rules. Commit them to your repo.
@@ -432,6 +442,12 @@ Rust strings. Calls, control statements, and their containing methods have linke
 `Parent`/`Children`/`Method` relationships and source locations. Macro names always retain
 `!`, including `panic!`, `todo!`, `unimplemented!`, and `unreachable!`.
 
+Inline modules preserve their nested namespaces, including `#[cfg(test)]` modules.
+Use `IsTestCode` on Rust types and methods to select declarations gated by `#[cfg(test)]`
+or functions with `#[test]`. Statements in these functions inherit that fact. This is
+an attribute-based classification, not evaluation of arbitrary `cfg` expressions.
+`rust.isUnsafeBlock` selects explicit `unsafe { ... }` blocks, not `unsafe fn`.
+
 ### Analysis capabilities and safety
 
 The provider uses a built-in token-based structural parser. **It is not a full Rust compiler
@@ -453,6 +469,65 @@ dependency subtables, target/dev/build dependencies, renamed crates, and nearest
 dependency inheritance are supported. `References` contains production dependencies;
 `Packages` includes dev/build dependencies as well. Manifest read/format errors and unresolved
 workspace inheritance are diagnosed rather than silently discarded.
+
+Narrow `cb.Projects` with `:asRust` to get Cargo-specific facts. `Dependencies`
+includes each declaration's kind, target, version requirement, features, and path or
+external origin. `WorkspaceRoot`, `WorkspaceDependencies`, and `WorkspaceLints`
+describe the workspace; `UsesWorkspaceLints` reflects a crate's `[lints] workspace = true`.
+`LockedPackages` lists the versioned dependencies reachable from the crate in `Cargo.lock`.
+Count entries where `IsDirect` is false to enforce a limit on transitive-only dependencies.
+Check `HasLockfile` before interpreting an empty list.
+
+### Rust-specific fields
+
+Narrow with `:asRust` (on `cb.Types`, `cb.Methods`, `cb.Statements`, or `cb.Projects`) to
+reach these fields.
+
+| Field | On | Meaning |
+|-------|----|---------|
+| `IsTestCode` | types, methods, statements | Inside a `#[cfg(test)]` item/module, or a `#[test]` function |
+| `Kind == unsafe` (`rust.isUnsafeBlock`) | statements | An explicit `unsafe { ... }` block |
+| `WorkspaceRoot` | projects | Workspace manifest folder relative to the target (`.` at the root, empty outside a workspace) |
+| `UsesWorkspaceLints` | projects | The crate declares `[lints] workspace = true` |
+| `WorkspaceLints` | projects | Lint names from `[workspace.lints]`, e.g. `rust.unsafe_code` |
+| `Dependencies` / `WorkspaceDependencies` | projects | `[CargoDependency]` for the crate / `[workspace.dependencies]` |
+| `HasLockfile` / `LockedPackages` | projects | Whether `Cargo.lock` was found; `[CargoLockedPackage]` reachable from the crate |
+
+`CargoDependency` has `Alias`, `Name`, `Kind` (`'normal'`, `'dev'`, or `'build'`), `Target`
+(empty when unconditional), `Version`, `Features`, `Path`, `IsPath` (internal path
+dependency vs. external package), and `Inherited` (`dep.workspace = true`).
+`CargoLockedPackage` has `Name`, `Version`, `Source` (empty for local packages), and
+`IsDirect`.
+
+### Example rules using the Cargo model and test-code facts
+
+```cop
+import code
+import rust
+
+let cb = rust.parse()
+let max-transitive = 200
+
+# Production code only: exclude #[cfg(test)] modules and #[test] functions first.
+let production-statements = cb.Statements:asRust.Where(!item.IsTestCode)
+
+predicate missesWorkspaceLints(RustProject) =>
+    RustProject.WorkspaceRoot != '' && RustProject.WorkspaceLints.Count > 0 && !RustProject.UsesWorkspaceLints
+predicate hasTooManyTransitive(RustProject) =>
+    RustProject.HasLockfile && RustProject.LockedPackages.Where(!item.IsDirect).Count > max-transitive
+
+let lint-violations = cb.Projects:asRust:missesWorkspaceLints
+    :toError('{item.Name} must opt into the shared lints with [lints] workspace = true')
+let dependency-violations = cb.Projects:asRust:hasTooManyTransitive
+    :toError('{item.Name} has more than {max-transitive} indirect dependencies in Cargo.lock')
+let unsafe-violations = production-statements:isUnsafeBlock
+    :toWarning('unsafe block in production code')
+
+command MAIN = CHECK(lint-violations + dependency-violations + unsafe-violations)
+```
+
+To list external (non-path) build dependencies, for example:
+`cb.Projects:asRust.Select(item.Dependencies.Where(item.Kind == 'build' && !item.IsPath))`.
 
 ### Syntax-error reporting
 

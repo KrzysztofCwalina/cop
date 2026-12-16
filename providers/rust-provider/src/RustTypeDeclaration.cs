@@ -44,6 +44,9 @@ public sealed record RustTypeDeclaration : TypeDeclaration
     /// <summary>True for negative impls, e.g. <c>impl !Send for T</c>.</summary>
     public bool IsNegativeImpl { get; init; }
 
+    /// <summary>True for a declaration gated by a test-only attribute.</summary>
+    public bool IsTestCode { get; init; }
+
     /// <inheritdoc />
     public override string? LanguageTag => "rust";
 
@@ -57,6 +60,7 @@ public sealed record RustTypeDeclaration : TypeDeclaration
         new("IsTupleStruct", IsTupleStruct),
         new("IsUnitStruct", IsUnitStruct),
         new("IsNegativeImpl", IsNegativeImpl),
+        new("IsTestCode", IsTestCode),
     ];
 
     /// <summary>
@@ -72,6 +76,7 @@ public sealed record RustTypeDeclaration : TypeDeclaration
             IsUnion = flags.TryGetValue("IsUnion", out bool union) && union,
             IsTupleStruct = flags.TryGetValue("IsTupleStruct", out bool tupleStruct) && tupleStruct,
             IsUnitStruct = flags.TryGetValue("IsUnitStruct", out bool unitStruct) && unitStruct,
-            IsNegativeImpl = flags.TryGetValue("IsNegativeImpl", out bool negativeImpl) && negativeImpl
+            IsNegativeImpl = flags.TryGetValue("IsNegativeImpl", out bool negativeImpl) && negativeImpl,
+            IsTestCode = flags.GetValueOrDefault("IsTestCode")
         });
 }

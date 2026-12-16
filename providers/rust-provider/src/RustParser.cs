@@ -8,6 +8,7 @@ internal class RustParser(List<RustToken> tokens, string sourceText, IReadOnlyLi
 {
     private int _pos;
     private string _scope = string.Empty;
+    private bool _scopeIsTest;
     private readonly List<(MethodDeclaration method, string scope)> _nestedFunctions = [];
     private readonly List<StatementInfo> _nestedStatements = [];
     private readonly Dictionary<int, int> _delimiterPairs = RustBodyParser.BuildPairs(tokens);
@@ -80,11 +81,11 @@ internal class RustParser(List<RustToken> tokens, string sourceText, IReadOnlyLi
         List<MethodDeclaration> freeFunctions = new List<MethodDeclaration>();
         Dictionary<TypeDeclaration, string> typeScopes = new Dictionary<TypeDeclaration, string>(ReferenceEqualityComparer.Instance);
         Dictionary<MethodDeclaration, string> functionScopes = new Dictionary<MethodDeclaration, string>(ReferenceEqualityComparer.Instance);
-        Stack<(string path, int end)> modules = new Stack<(string path, int end)>();
+        Stack<(string Path, int End, bool IsTest)> modules = new();
 
         while (!IsAtEnd())
         {
-            while (modules.TryPeek(out (string path, int end) module) && _pos >= module.end)
+            while (modules.TryPeek(out var module) && _pos >= module.End)
             {
                 modules.Pop();
             }
@@ -94,7 +95,9 @@ internal class RustParser(List<RustToken> tokens, string sourceText, IReadOnlyLi
                 _externBlocks.Pop();
             }
 
-            string scope = _scope = modules.TryPeek(out (string path, int end) currentModule) ? currentModule.path : string.Empty;
+            bool insideModule = modules.TryPeek(out var currentModule);
+            string scope = _scope = insideModule ? currentModule.Path : string.Empty;
+            _scopeIsTest = insideModule && currentModule.IsTest;
             int loopStart = _pos;
             int functionStart = freeFunctions.Count;
             SkipCommentsAndAttributes();
@@ -105,18 +108,12 @@ internal class RustParser(List<RustToken> tokens, string sourceText, IReadOnlyLi
 
             int itemStart = _pos;
 
-            // Skip `#[cfg(test)] mod tests { ... }` — its contents are test code, not production.
             if (TryEnterExternBlock())
             {
                 continue;
             }
 
-            if (CheckKeyword("mod") && PrecededByCfgTest())
-            {
-                SkipModuleBody();
-            }
-
-            else if (MatchKeyword("mod"))
+            if (MatchModule())
             {
                 string name = ConsumeIdentifier();
                 if (Check("{"))
@@ -131,7 +128,8 @@ internal class RustParser(List<RustToken> tokens, string sourceText, IReadOnlyLi
                     {
                         int close = _delimiterPairs.GetValueOrDefault(open, tokens.Count - 1);
                         _pos = open + 1;
-                        modules.Push((scope.Length > 0 ? scope + "::" + name : name, close));
+                        modules.Push((scope.Length > 0 ? scope + "::" + name : name, close,
+                            _scopeIsTest || RustTestAttributes.IsTestOnly(CollectPrecedingAttributes(itemStart))));
                     }
                 }
                 else if (Check(";"))
@@ -170,6 +168,18 @@ internal class RustParser(List<RustToken> tokens, string sourceText, IReadOnlyLi
                 TypeDeclaration? type = TryParseTypeOrImpl(statements, freeFunctions);
                 if (type != null)
                 {
+                    if (type is RustTypeDeclaration rustType
+                        && (_scopeIsTest || RustTestAttributes.IsTestOnly(type.Decorators)))
+                    {
+                        type = rustType with { IsTestCode = true };
+                        for (int i = 0; i < type.Methods.Count; i++)
+                        {
+                            if (type.Methods[i] is RustMethodDeclaration method)
+                            {
+                                type.Methods[i] = method with { IsTestCode = true };
+                            }
+                        }
+                    }
                     type = type with
                     {
                         Line = tokens[itemStart].Line,
@@ -1055,7 +1065,10 @@ internal class RustParser(List<RustToken> tokens, string sourceText, IReadOnlyLi
             Statements = methodStatements, HasDocComment = hasDoc, DocComment = DocumentationAt(line),
             TypeParameters = generics, Column = ColAt(tokens[declarationStart].Start),
             EndLine = PreviousLine(), EndColumn = ColAt(tokens[Math.Max(declarationStart, _pos - 1)].End)
-        }.AsRust(isUnsafe, isConst, isExtern);
+        }.AsRust(isUnsafe, isConst, isExtern) with
+        {
+            IsTestCode = _scopeIsTest || RustTestAttributes.IsTestOnly(decorators, includeTest: true)
+        };
         foreach (StatementInfo statement in methodStatements)
         {
             statement.Method = method;
@@ -1210,41 +1223,16 @@ internal class RustParser(List<RustToken> tokens, string sourceText, IReadOnlyLi
     private bool CheckIdent(string id) => !IsAtEnd() && Current().Kind == RustTokenKind.Identifier && Current().Value == id;
     private bool MatchKeyword(string kw) { if (CheckKeyword(kw)) { Advance(); return true; } return false; }
 
-    // True if the item at the current position is preceded by a #[cfg(test)] attribute.
-    private bool PrecededByCfgTest()
+    private bool MatchModule()
     {
-        for (int i = _pos - 1; i >= 0 && i >= _pos - 8; i--)
+        int start = _pos;
+        ReadVisibility();
+        if (MatchKeyword("mod"))
         {
-            RustToken t = tokens[i];
-            if (t.Kind == RustTokenKind.Attribute)
-            {
-                string v = t.Value.Replace(" ", string.Empty);
-                if (v.Contains("cfg(test)") || v.Contains("cfg(all(test") || v.Contains(",test)") || v.Contains("(test,"))
-                {
-                    return true;
-                }
-            }
-            else if (t.Kind is not RustTokenKind.DocComment and not RustTokenKind.LineComment and not RustTokenKind.BlockComment)
-            {
-                break;
-            }
+            return true;
         }
+        _pos = start;
         return false;
-    }
-
-    // Skips `mod name { ... }` or `mod name;`.
-    private void SkipModuleBody()
-    {
-        Advance();           // mod
-        ConsumeIdentifier(); // name
-        if (Check("{"))
-        {
-            SkipBraces();
-        }
-        else if (Check(";"))
-        {
-            Advance();
-        }
     }
 
     private string ConsumeIdentifier()
@@ -1489,10 +1477,12 @@ internal class RustParser(List<RustToken> tokens, string sourceText, IReadOnlyLi
         return false;
     }
 
-    private List<string> CollectPrecedingAttributes()
+    private List<string> CollectPrecedingAttributes() => CollectPrecedingAttributes(_pos);
+
+    private List<string> CollectPrecedingAttributes(int position)
     {
         List<string> attrs = new List<string>();
-        for (int i = _pos - 1; i >= 0; i--)
+        for (int i = position - 1; i >= 0; i--)
         {
             if (tokens[i].Kind == RustTokenKind.Attribute)
             {

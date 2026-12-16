@@ -120,6 +120,40 @@ public class InitCommandTests
     }
 
     [Test]
+    public void CloudInitGeneratesSetupAndRustGuidance()
+    {
+        RunInit(
+            () => InitCommand.Execute(new InitializationOptions { IsCloudEnabled = true }),
+            (dir, _) =>
+            {
+                var workflow = File.ReadAllText(Path.Combine(dir, ".github", "workflows", "copilot-setup-steps.yml"));
+                Assert.That(workflow, Does.Contain("  copilot-setup-steps:").And.Contain("cop-linux-x64.zip").And.Contain("$GITHUB_PATH"));
+                var instructions = File.ReadAllText(Path.Combine(dir, ".github", "copilot-instructions.md"));
+                Assert.That(instructions, Does.Contain("help rust").And.Contain("IsTestCode")
+                    .And.Contain("UsesWorkspaceLints").And.Contain("LockedPackages").And.Contain("isUnsafeBlock"));
+            });
+    }
+
+    [Test]
+    public void CloudInitPreservesExistingSetup()
+    {
+        const string existing = "name: Existing setup\n";
+        const string path = ".github/workflows/copilot-setup-steps.yml";
+        RunInit(
+            () => InitCommand.Execute(new InitializationOptions { IsCloudEnabled = true }),
+            (dir, stdout) =>
+            {
+                Assert.That(File.ReadAllText(Path.Combine(dir, path)), Is.EqualTo(existing));
+                Assert.That(stdout, Does.Contain("Kept existing"));
+            },
+            seed: dir =>
+            {
+                Directory.CreateDirectory(Path.Combine(dir, ".github", "workflows"));
+                File.WriteAllText(Path.Combine(dir, path), existing);
+            });
+    }
+
+    [Test]
     public void DefaultCopCmd_ProducesBareCopWithNoPlaceholderOrCallout()
     {
         RunInit(

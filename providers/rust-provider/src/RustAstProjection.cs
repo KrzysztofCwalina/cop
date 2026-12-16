@@ -103,7 +103,8 @@ internal sealed class RustAstProjection
                 IsTrait = node.Kind == "TRAIT", IsImpl = impl, IsUnsafe = node.Tokens.Contains("unsafe"),
                 IsUnion = node.Kind == "UNION", IsTupleStruct = node.Child("TUPLE_FIELD_LIST") is not null,
                 IsUnitStruct = node.Kind == "STRUCT" && fields.Count == 0 && node.Tokens.Contains(";"),
-                IsNegativeImpl = impl && node.Tokens.Contains("!")
+                IsNegativeImpl = impl && node.Tokens.Contains("!"),
+                IsTestCode = IsTestCode(node)
             };
             types.Add(type); _types.Add(node, type);
             if (node.Kind == "ENUM")
@@ -151,7 +152,10 @@ internal sealed class RustAstProjection
                 ReceiverType = node.Ancestors().FirstOrDefault(n => n.Kind == "IMPL") is { } implementation
                     ? Text(implementation.Children.LastOrDefault(IsType)) : null
             }.AsRust(isUnsafe: node.Tokens.Contains("unsafe"), isConst: node.Tokens.Contains("const"),
-                isExtern: node.Child("ABI") is not null || node.Ancestors().Any(n => n.Kind == "EXTERN_BLOCK"));
+                isExtern: node.Child("ABI") is not null || node.Ancestors().Any(n => n.Kind == "EXTERN_BLOCK")) with
+            {
+                IsTestCode = IsTestCode(node)
+            };
             _methods.Add(node, method);
             Node? owner = node.Ancestors().FirstOrDefault(n => _types.ContainsKey(n));
             if (owner?.Kind == "IMPL")
@@ -228,7 +232,7 @@ internal sealed class RustAstProjection
                 Condition = condition is not null ? Text(condition) : null,
                 ConditionExpression = node.Kind is "IF_EXPR" or "WHILE_EXPR" && condition is not null
                     ? Expression(condition) : null,
-                Expression = Text(node), IsBraced = node.Child("BLOCK_EXPR") is not null
+                Expression = Text(node), IsBraced = node.Kind == "BLOCK_EXPR" || node.Child("BLOCK_EXPR") is not null
             };
             _statements.Add(node, statement);
         }
@@ -391,6 +395,7 @@ internal sealed class RustAstProjection
     private static bool IsType(Node node) => node.Kind.EndsWith("_TYPE", StringComparison.Ordinal) && node.Kind != "RET_TYPE";
     private static string? StatementKind(Node node) => node.Kind switch
     {
+        "BLOCK_EXPR" when node.Tokens.Contains("unsafe") => "unsafe",
         "CALL_EXPR" or "METHOD_CALL_EXPR" => "call",
         "MACRO_EXPR" => node.Child("MACRO_CALL")?.Child("PATH") is { } path
             && path.Children.LastOrDefault()?.Child("NAME_REF") is { } name
@@ -420,6 +425,8 @@ internal sealed class RustAstProjection
     private (int Line, int Column, int EndLine, int EndColumn) Span(Node node) => _positions.Span(node.Start, node.End);
     private string Namespace(Node node) => string.Join("::", node.Ancestors().Where(n => n.Kind == "MODULE").Reverse().Select(Name));
     private List<string> Attributes(Node node) => node.Children.Where(n => n.Kind == "ATTR").Select(Text).ToList();
+    private bool IsTestCode(Node node) => node.Ancestors().Prepend(node)
+        .Any(ancestor => RustTestAttributes.IsTestOnly(Attributes(ancestor), ancestor.Kind == "FN"));
     private List<string> Generics(Node node) => node.Child("GENERIC_PARAM_LIST")?.Children
         .Where(n => n.Kind is "TYPE_PARAM" or "LIFETIME_PARAM" or "CONST_PARAM")
         .Select(n => Text(n.Child("NAME") ?? n.Child("LIFETIME"))).ToList() ?? [];

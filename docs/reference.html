@@ -8833,6 +8833,11 @@ const packages = {
             "desc": ""
           },
           {
+            "name": "IsTestCode",
+            "type": "bool",
+            "desc": ""
+          },
+          {
             "name": "Methods",
             "type": "[RustMethod]",
             "desc": ""
@@ -8857,6 +8862,11 @@ const packages = {
             "name": "IsExtern",
             "type": "bool",
             "desc": ""
+          },
+          {
+            "name": "IsTestCode",
+            "type": "bool",
+            "desc": ""
           }
         ]
       },
@@ -8872,6 +8882,127 @@ const packages = {
           {
             "name": "IsPanic",
             "type": "bool",
+            "desc": ""
+          },
+          {
+            "name": "IsTestCode",
+            "type": "bool",
+            "desc": ""
+          }
+        ]
+      },
+      "CargoDependency": {
+        "desc": "A declared Cargo dependency, with workspace defaults applied.\nKind is normal, dev, or build. Target is empty for unconditional dependencies.\nPath is relative to the analysis root and empty for non-path dependencies.",
+        "props": [
+          {
+            "name": "Alias",
+            "type": "string",
+            "desc": ""
+          },
+          {
+            "name": "Name",
+            "type": "string",
+            "desc": ""
+          },
+          {
+            "name": "Kind",
+            "type": "string",
+            "desc": ""
+          },
+          {
+            "name": "Target",
+            "type": "string",
+            "desc": ""
+          },
+          {
+            "name": "Version",
+            "type": "string",
+            "desc": ""
+          },
+          {
+            "name": "Features",
+            "type": "[string]",
+            "desc": ""
+          },
+          {
+            "name": "Path",
+            "type": "string",
+            "desc": ""
+          },
+          {
+            "name": "IsPath",
+            "type": "bool",
+            "desc": ""
+          },
+          {
+            "name": "Inherited",
+            "type": "bool",
+            "desc": ""
+          }
+        ]
+      },
+      "CargoLockedPackage": {
+        "desc": "A package reachable from this crate in Cargo.lock. Source is empty for local packages.\nIsDirect distinguishes direct edges from transitive-only dependencies.",
+        "props": [
+          {
+            "name": "Name",
+            "type": "string",
+            "desc": ""
+          },
+          {
+            "name": "Version",
+            "type": "string",
+            "desc": ""
+          },
+          {
+            "name": "Source",
+            "type": "string",
+            "desc": ""
+          },
+          {
+            "name": "IsDirect",
+            "type": "bool",
+            "desc": ""
+          }
+        ]
+      },
+      "RustProject": {
+        "desc": "Cargo manifest and lockfile facts for a Rust project.\nWorkspaceRoot is relative to the target, `.` at its root, or empty outside a workspace.\nWorkspaceLints contains declared lint names (for example `rust.unsafe_code`).",
+        "baseType": "Project",
+        "props": [
+          {
+            "name": "WorkspaceRoot",
+            "type": "string",
+            "desc": ""
+          },
+          {
+            "name": "UsesWorkspaceLints",
+            "type": "bool",
+            "desc": ""
+          },
+          {
+            "name": "WorkspaceLints",
+            "type": "[string]",
+            "desc": ""
+          },
+          {
+            "name": "Dependencies",
+            "type": "[CargoDependency]",
+            "desc": ""
+          },
+          {
+            "name": "WorkspaceDependencies",
+            "type": "[CargoDependency]",
+            "desc": ""
+          },
+          {
+            "name": "HasLockfile",
+            "type": "bool",
+            "desc": ""
+          },
+          {
+            "name": "LockedPackages",
+            "type": "[CargoLockedPackage]",
             "desc": ""
           }
         ]
@@ -8980,6 +9111,17 @@ const packages = {
         "name": "isPanic",
         "appliesTo": "RustStatement",
         "desc": "True for a panic-like macro (`panic!` / `todo!` / `unimplemented!` / `unreachable!`)."
+      },
+      {
+        "name": "isUnsafeBlock",
+        "appliesTo": "RustStatement",
+        "desc": "True for an explicit unsafe block, not an unsafe function declaration."
+      },
+      {
+        "name": "asRust",
+        "appliesTo": "Project",
+        "narrows": "RustProject",
+        "desc": "Narrows a Project to its Cargo-specific facts."
       }
     ],
     "functions": [

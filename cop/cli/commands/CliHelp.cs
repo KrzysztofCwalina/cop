@@ -114,15 +114,16 @@ internal static class CliHelp
             new[] { "cop unlock cop-checks/main.cop" }),
 
         ["init"] = new(
-            "cop init [--claude] [--checks] [--cop-cmd <invocation>]",
+            "cop init [--cloud | --claude] [--checks] [--cop-cmd <invocation>]",
             "generate agent instruction files for this repository (github copilot by default).",
             new[]
             {
                 ("--claude", "target claude code instead of github copilot"),
                 ("--checks", "generate cop checks from your existing instructions (via a coding agent)"),
+                ("--cloud", "install cop on GitHub Copilot cloud runners using repository setup steps"),
                 ("--cop-cmd <invocation>", "how generated files should invoke cop (e.g. \"mise exec -- cop\")"),
             },
-            new[] { "cop init", "cop init --claude" }),
+            new[] { "cop init", "cop init --cloud", "cop init --claude" }),
 
         ["update"] = new(
             "cop update [--force | --local]",

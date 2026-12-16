@@ -2,8 +2,10 @@
 
 using System.Text;
 using System.Globalization;
+using System.IO.Enumeration;
 using Cop.Core;
 using Cop.Providers.SourceModel;
+using static Cop.Providers.RustProjectInfo;
 
 namespace Cop.Providers;
 
@@ -18,8 +20,11 @@ public static class RustProjectDiscovery
         public string? Package;
         /// <summary>Marks a dependency inherited from the workspace.</summary>
         public bool Workspace;
-        /// <summary>Marks a production rather than development dependency.</summary>
-        public bool Production;
+        public string Kind = "normal";
+        public string Target = "";
+        public string? Version;
+        public List<string> Features = [];
+        public string? Path;
     }
 
     private sealed class Manifest(string path)
@@ -32,6 +37,9 @@ public static class RustProjectDiscovery
         public string? WorkspacePath;
         /// <summary>Marks a manifest that declares a workspace.</summary>
         public bool IsWorkspace;
+        public bool UsesWorkspaceLints;
+        public List<string> WorkspaceExcludes { get; set; } = [];
+        public List<string> WorkspaceLints { get; } = [];
         /// <summary>Gets dependency declarations keyed by local alias.</summary>
         public Dictionary<string, Dependency> Dependencies { get; } = new(StringComparer.Ordinal);
         /// <summary>Gets dependency defaults shared by workspace members.</summary>
@@ -46,7 +54,9 @@ public static class RustProjectDiscovery
         List<string> paths = new List<string>();
         CollectManifests(rootPath, excludedDirs, paths);
         List<Manifest> manifests = paths.Order(StringComparer.Ordinal).Select(Read).Where(m => m is not null).Cast<Manifest>().ToList();
+        Manifest? ancestorWorkspace = FindAncestorWorkspace(rootPath);
         List<ProjectInfo> results = new List<ProjectInfo>();
+        Dictionary<string, List<CargoLockedPackage>?> locks = new();
         foreach (Manifest? manifest in manifests)
         {
             if (manifest.Name is null)
@@ -59,49 +69,194 @@ public static class RustProjectDiscovery
             {
                 string path = System.IO.Path.GetFullPath(System.IO.Path.Combine(
                     System.IO.Path.GetDirectoryName(manifest.Path)!, relativeWorkspace, "Cargo.toml"));
-                workspace = manifests.FirstOrDefault(m => m.Path == path && m.IsWorkspace);
+                workspace = manifests.FirstOrDefault(m => m.Path == path) ?? (File.Exists(path) ? Read(path) : null);
             }
             else
             {
-                workspace = manifests.Where(m => m.IsWorkspace && IsInside(manifest.Path, m.Path))
+                workspace = manifests.Where(m => m.IsWorkspace && IsWorkspaceCandidate(manifest, m))
                     .OrderByDescending(m => m.Path.Length).FirstOrDefault();
+                if (workspace is null && ancestorWorkspace is not null && IsWorkspaceCandidate(manifest, ancestorWorkspace))
+                {
+                    workspace = ancestorWorkspace;
+                }
             }
+            string projectDir = System.IO.Path.GetDirectoryName(manifest.Path)!;
+            string workspaceDir = workspace is null ? projectDir : System.IO.Path.GetDirectoryName(workspace.Path)!;
             SortedSet<string> references = new SortedSet<string>(StringComparer.Ordinal);
             SortedSet<string> packages = new SortedSet<string>(StringComparer.Ordinal);
+            List<CargoDependency> dependencies = [];
             foreach (Dependency dependency in manifest.Dependencies.Values)
             {
                 string alias = dependency.Alias;
-                string name = dependency.Package ?? alias;
+                Dependency? inherited = null;
                 if (dependency.Workspace)
                 {
-                    if (workspace?.WorkspaceDependencies.TryGetValue(alias, out Dependency? inherited) == true)
-                    {
-                        name = dependency.Package ?? inherited.Package ?? alias;
-                    }
-                    else
+                    if (workspace?.WorkspaceDependencies.TryGetValue(alias, out inherited) != true)
                     {
                         ProviderErrors.Report($"{manifest.Path}: warning: workspace dependency '{alias}' could not be resolved; retaining its alias.");
                     }
                 }
-                packages.Add(name);
-                if (dependency.Production)
+                CargoDependency fact = ProjectDependency(dependency, inherited, projectDir, workspaceDir, rootPath);
+                dependencies.Add(fact);
+                packages.Add(fact.Name);
+                if (dependency.Kind == "normal")
                 {
-                    references.Add(name);
+                    references.Add(fact.Name);
                 }
             }
-            results.Add(new ProjectInfo(manifest.Name,
-                System.IO.Path.GetRelativePath(rootPath, manifest.Path).Replace('\\', '/'), "rust",
-                references.ToList(), packages.ToList(), []));
+            if (!locks.TryGetValue(workspaceDir, out List<CargoLockedPackage>? locked))
+            {
+                locks[workspaceDir] = locked = ReadLockfile(System.IO.Path.Combine(workspaceDir, "Cargo.lock"));
+            }
+            results.Add(new RustProjectInfo(new ProjectInfo(manifest.Name, Relative(rootPath, manifest.Path),
+                "rust", references.ToList(), packages.ToList(), []))
+            {
+                WorkspaceRoot = workspace is null ? "" : Relative(rootPath, workspaceDir),
+                UsesWorkspaceLints = manifest.UsesWorkspaceLints,
+                WorkspaceLints = workspace?.WorkspaceLints.Distinct().Order(StringComparer.Ordinal).ToList() ?? [],
+                Dependencies = dependencies,
+                WorkspaceDependencies = workspace?.WorkspaceDependencies.Values
+                    .Select(d => ProjectDependency(d, null, workspaceDir, workspaceDir, rootPath)).ToList() ?? [],
+                HasLockfile = locked is not null,
+                LockedPackages = ResolveLockedPackages(locked, manifest.Name)
+            });
         }
         return results;
     }
 
-    private static bool IsInside(string path, string manifestPath)
+    private static string Relative(string root, string path) =>
+        System.IO.Path.GetRelativePath(root, path).Replace('\\', '/');
+
+    private static CargoDependency ProjectDependency(Dependency dependency, Dependency? inherited,
+        string projectDir, string workspaceDir, string root)
     {
-        string directory = System.IO.Path.GetDirectoryName(manifestPath)!;
-        string relative = System.IO.Path.GetRelativePath(directory, path);
-        return !System.IO.Path.IsPathRooted(relative) && relative != ".."
-            && !relative.StartsWith(".." + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        string? path = dependency.Path ?? inherited?.Path;
+        return new(dependency.Alias, dependency.Package ?? inherited?.Package ?? dependency.Alias,
+            dependency.Kind, dependency.Target, dependency.Version ?? inherited?.Version ?? "",
+            (inherited?.Features ?? []).Concat(dependency.Features).Distinct(StringComparer.Ordinal).ToList(),
+            path is null ? "" : Relative(root, System.IO.Path.GetFullPath(
+                path, dependency.Path is null ? workspaceDir : projectDir)),
+            path is not null, dependency.Workspace);
+    }
+
+    private static List<CargoLockedPackage> ResolveLockedPackages(List<CargoLockedPackage>? packages, string name)
+    {
+        if (packages is null)
+        {
+            return [];
+        }
+        var root = packages.FirstOrDefault(p => p.Name == name && p.Source.Length == 0);
+        if (root is null)
+        {
+            return [];
+        }
+
+        var byName = packages.ToLookup(p => p.Name, StringComparer.Ordinal);
+        IEnumerable<CargoLockedPackage> Edges(CargoLockedPackage package)
+        {
+            foreach (string edge in package.Dependencies)
+            {
+                string[] parts = edge.Split(' ', 3);
+                foreach (CargoLockedPackage candidate in byName[parts[0]])
+                {
+                    if ((parts.Length < 2 || parts[1] == candidate.Version) &&
+                        (parts.Length < 3 || parts[2] == $"({candidate.Source})"))
+                    {
+                        yield return candidate;
+                    }
+                }
+            }
+        }
+
+        var direct = Edges(root).ToHashSet();
+        var seen = new HashSet<CargoLockedPackage> { root };
+        Queue<CargoLockedPackage> queue = new(direct);
+        List<CargoLockedPackage> result = [];
+        while (queue.TryDequeue(out CargoLockedPackage? package))
+        {
+            if (!seen.Add(package))
+            {
+                continue;
+            }
+            result.Add(package with { IsDirect = direct.Contains(package) });
+            foreach (CargoLockedPackage child in Edges(package))
+            {
+                queue.Enqueue(child);
+            }
+        }
+        return result;
+    }
+
+    private static List<CargoLockedPackage>? ReadLockfile(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+        try
+        {
+            List<CargoLockedPackage> packages = [];
+            Dictionary<string, string>? fields = null;
+            void FinishPackage()
+            {
+                if (fields is not null)
+                {
+                    packages.Add(new CargoLockedPackage(RequiredString(fields.GetValueOrDefault("name", "")),
+                        RequiredString(fields.GetValueOrDefault("version", "")),
+                        fields.TryGetValue("source", out string? source) ? RequiredString(source) : "")
+                    {
+                        Dependencies = fields.TryGetValue("dependencies", out string? deps) ? Strings(deps) : []
+                    });
+                }
+            }
+
+            foreach ((string text, _) in Entries(File.ReadAllText(path)))
+            {
+                if (text.StartsWith('['))
+                {
+                    FinishPackage();
+                    fields = text == "[[package]]" ? new(StringComparer.Ordinal) : null;
+                }
+                else if (fields is not null)
+                {
+                    int separator = OutsideIndex(text, '=');
+                    if (separator < 0)
+                    {
+                        throw new FormatException("expected key = value in lockfile package");
+                    }
+                    fields[text[..separator].Trim()] = text[(separator + 1)..].Trim();
+                }
+            }
+            FinishPackage();
+            return packages;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            ProviderErrors.Report($"{path}: warning: failed to read Cargo lockfile: {ex.Message}");
+            return null;
+        }
+    }
+    private static Manifest? FindAncestorWorkspace(string root)
+    {
+        for (string? directory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(root));
+            directory is not null; directory = System.IO.Path.GetDirectoryName(directory))
+        {
+            string path = System.IO.Path.Combine(directory, "Cargo.toml");
+            if (File.Exists(path) && Read(path) is { IsWorkspace: true } workspace)
+            {
+                return workspace;
+            }
+        }
+        return null;
+    }
+
+    private static bool IsWorkspaceCandidate(Manifest project, Manifest workspace)
+    {
+        string directory = System.IO.Path.GetDirectoryName(workspace.Path)!;
+        string relative = Relative(directory, System.IO.Path.GetDirectoryName(project.Path)!);
+        return !System.IO.Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith("../", StringComparison.Ordinal)
+            && !workspace.WorkspaceExcludes.Any(pattern => FileSystemName.MatchesSimpleExpression(
+                pattern.TrimEnd('/'), relative, ignoreCase: OperatingSystem.IsWindows()));
     }
 
     private static Manifest? Read(string path)
@@ -141,7 +296,7 @@ public static class RustProjectDiscovery
                     throw new FormatException($"line {line}: missing key or value");
                 }
 
-                List<string> full = [..table, ..key];
+                List<string> full = [.. table, .. key];
                 if (full.SequenceEqual(["package", "name"]))
                 {
                     manifest.Name = String(value) ?? throw new FormatException($"line {line}: package name must be a quoted string");
@@ -152,8 +307,21 @@ public static class RustProjectDiscovery
                     manifest.WorkspacePath = String(value);
                 }
 
-                int depIndex = full.FindIndex(k => k is "dependencies" or "dev-dependencies" or "build-dependencies");
-                if (depIndex < 0 || full.Count <= depIndex + 1)
+                if (full.SequenceEqual(["lints", "workspace"]))
+                {
+                    manifest.UsesWorkspaceLints = value == "true";
+                }
+                if (full.SequenceEqual(["workspace", "exclude"]))
+                {
+                    manifest.WorkspaceExcludes = Strings(value);
+                }
+                if (full.Count >= 4 && full[0] == "workspace" && full[1] == "lints")
+                {
+                    manifest.WorkspaceLints.Add($"{full[2]}.{full[3]}");
+                }
+
+                int depIndex = full[0] == "target" ? 2 : full[0] == "workspace" ? 1 : 0;
+                if (full.Count <= depIndex + 1 || full[depIndex] is not ("dependencies" or "dev-dependencies" or "build-dependencies"))
                 {
                     continue;
                 }
@@ -169,10 +337,14 @@ public static class RustProjectDiscovery
                 string identity = workspace ? alias : string.Join(".", full.Take(depIndex + 2).Select(k => k.Length + ":" + k));
                 if (!dependencies.TryGetValue(identity, out Dependency? dependency))
                 {
-                    dependencies.Add(identity, dependency = new Dependency { Alias = alias });
+                    dependencies.Add(identity, dependency = new Dependency
+                    {
+                        Alias = alias,
+                        Kind = full[depIndex] switch { "dev-dependencies" => "dev", "build-dependencies" => "build", _ => "normal" },
+                        Target = full[0] == "target" ? full[1] : ""
+                    });
                 }
 
-                dependency.Production |= full[depIndex] == "dependencies";
                 if (full.Count > depIndex + 2)
                 {
                     Set(dependency, full[^1], value);
@@ -194,6 +366,10 @@ public static class RustProjectDiscovery
                         }
                     }
                 }
+                else
+                {
+                    dependency.Version = RequiredString(value);
+                }
             }
             return manifest;
         }
@@ -206,6 +382,12 @@ public static class RustProjectDiscovery
 
     private static void Set(Dependency dependency, string key, string value)
     {
+        switch (key)
+        {
+            case "version": dependency.Version = RequiredString(value); break;
+            case "path": dependency.Path = RequiredString(value); break;
+            case "features": dependency.Features = Strings(value); break;
+        }
         if (key == "package")
         {
             dependency.Package = String(value) ?? throw new FormatException("dependency package must be a quoted string");
@@ -220,6 +402,19 @@ public static class RustProjectDiscovery
 
             dependency.Workspace = value == "true";
         }
+    }
+
+    private static string RequiredString(string value) =>
+        String(value) ?? throw new FormatException("expected a quoted TOML string");
+
+    private static List<string> Strings(string value)
+    {
+        if (!value.StartsWith('[') || !value.EndsWith(']'))
+        {
+            throw new FormatException("expected a TOML string array");
+        }
+        return Split(value[1..^1], ',').Select(item => item.Trim()).Where(item => item.Length > 0)
+            .Select(RequiredString).ToList();
     }
 
     private static string? String(string value)
@@ -258,7 +453,8 @@ public static class RustProjectDiscovery
                 case 'f': decoded.Append('\f'); break;
                 case 'r': decoded.Append('\r'); break;
                 case '"': case '\\': decoded.Append(c); break;
-                case 'u': case 'U':
+                case 'u':
+                case 'U':
                     int digits = c == 'u' ? 4 : 8;
                     if (i + digits >= value.Length - 1 || !int.TryParse(value.AsSpan(i + 1, digits),
                         NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int scalar) || !Rune.IsValid(scalar))

@@ -17,6 +17,9 @@ public sealed record InitializationOptions
     /// <summary>Whether to generate a GitHub Copilot CLI hook.</summary>
     public bool IsCopilotHookEnabled { get; init; }
 
+    /// <summary>Whether to generate setup steps for GitHub Copilot cloud agent.</summary>
+    public bool IsCloudEnabled { get; init; }
+
     /// <summary>Command embedded in generated instructions, defaulting to cop.</summary>
     public string? CopCommand { get; init; }
 }

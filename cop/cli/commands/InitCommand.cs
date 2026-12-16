@@ -31,6 +31,7 @@ public static class InitCommand
         Option<bool> localHookOption = new Option<bool>("--al", "Generate local Claude Code hook (.claude/settings.local.json); implies --claude");
         Option<bool> globalHookOption = new Option<bool>("--ag", "Generate shared Claude Code hook (.claude/settings.json); implies --claude");
         Option<bool> copilotHookOption = new Option<bool>("--ch", "Generate GitHub Copilot CLI hook (.github/hooks/cop-check.json)");
+        Option<bool> cloudOption = new Option<bool>("--cloud", "Set up cop for GitHub Copilot cloud agent");
         Option<string?> copCmdOption = new Option<string?>("--cop-cmd", "Command used to invoke cop in generated files and hooks when cop is not on PATH (e.g. \"mise exec -- cop\"). Default: cop");
         Command command = new Command("init", "Generate agent instruction files for writing cop rules (GitHub Copilot by default, Claude Code with --claude)")
         {
@@ -38,6 +39,7 @@ public static class InitCommand
             localHookOption,
             globalHookOption,
             copilotHookOption,
+            cloudOption,
             copCmdOption
         };
 
@@ -48,6 +50,7 @@ public static class InitCommand
             IsLocalHookEnabled = ctx.GetValue(localHookOption),
             IsGlobalHookEnabled = ctx.GetValue(globalHookOption),
             IsCopilotHookEnabled = ctx.GetValue(copilotHookOption),
+            IsCloudEnabled = ctx.GetValue(cloudOption),
             CopCommand = ctx.GetValue(copCmdOption)
         }));
 
@@ -67,6 +70,11 @@ public static class InitCommand
         int filesUpdated = 0;
 
         copCmd = string.IsNullOrWhiteSpace(copCmd) ? DefaultCopCommand : copCmd.Trim();
+        if (options.IsCloudEnabled && (claude || copCmd != DefaultCopCommand))
+        {
+            Console.Error.WriteLine("--cloud requires GitHub Copilot and the default cop invocation.");
+            return 1;
+        }
 
         // AGENTS.md — generic, cross-agent instructions. Written in both modes because
         // it is the shared standard read by GitHub Copilot, Claude Code, and others.
@@ -135,6 +143,11 @@ public static class InitCommand
             Console.WriteLine($"Updated: {GetRelativePath(cwd, copilotSkillPath)}");
             filesUpdated++;
 
+            if (options.IsCloudEnabled)
+            {
+                filesUpdated += GenerateCloudSetup(cwd);
+            }
+
             // GitHub Copilot CLI hook settings
             if (copilotHook)
             {
@@ -159,6 +172,51 @@ public static class InitCommand
         }
 
         return 0;
+    }
+
+    private static int GenerateCloudSetup(string cwd)
+    {
+        const string relativePath = ".github/workflows/copilot-setup-steps.yml";
+        string path = Path.Combine(cwd, ".github", "workflows", "copilot-setup-steps.yml");
+        if (File.Exists(path))
+        {
+            Console.WriteLine($"Kept existing {relativePath}; ensure it installs cop on PATH for the cloud agent.");
+            return 0;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var output = new StreamWriter(new FileStream(path, FileMode.CreateNew));
+        output.WriteLine("""
+            name: Copilot Setup Steps
+            on:
+              workflow_dispatch:
+              pull_request:
+                paths: [".github/workflows/copilot-setup-steps.yml"]
+            jobs:
+              copilot-setup-steps:
+                runs-on: ubuntu-latest
+                permissions:
+                  contents: read
+                steps:
+                  - name: Install Agent Cop
+                    shell: bash
+                    run: |
+                      set -euo pipefail
+                      scratch="$(mktemp -d)"
+                      trap 'rm -rf -- "$scratch"' EXIT
+                      curl --fail --silent --show-error --location \
+                        https://github.com/KrzysztofCwalina/cop/releases/latest/download/cop-linux-x64.zip \
+                        --output "$scratch/cop.zip"
+                      bin="$HOME/.local/bin"
+                      mkdir -p "$bin"
+                      unzip -p "$scratch/cop.zip" cop > "$scratch/cop"
+                      install -m 755 "$scratch/cop" "$bin/cop"
+                      printf '%s\n' "command MAIN = print('cop-cloud-ready')" > "$scratch/main.cop"
+                      test "$("$bin/cop" "$scratch/main.cop" --no-color)" = cop-cloud-ready
+                      echo "$bin" >> "$GITHUB_PATH"
+            """);
+        Console.WriteLine($"Created: {relativePath}. Commit it to the default branch to enable cloud setup.");
+        return 1;
     }
 
     /// <summary>

@@ -14,6 +14,16 @@ namespace Cop.Tests;
 public class PackagingTests
 {
     [Test]
+    [Platform("Win")]
+    public void GetFeedPaths_SkipsWindowsAppPackagesWhenStartingUnderLocalAppData()
+    {
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string appPackages = Path.Combine(localAppData, "packages");
+        Assert.That(PackageResolver.GetFeedPaths(Path.Combine(localAppData, "Temp", "cop-fixture")),
+            Does.Not.Contain(appPackages));
+    }
+
+    [Test]
     public void GetFeedPaths_LocalPackages_ComeBeforeGlobalCache()
     {
         var dir = Path.Combine(Path.GetTempPath(), "cop-feed-" + Guid.NewGuid().ToString("N")[..8]);

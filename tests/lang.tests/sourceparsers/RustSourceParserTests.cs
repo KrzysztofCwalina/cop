@@ -9,6 +9,31 @@ public class RustSourceParserTests
 {
     private readonly RustSourceParser _parser = new();
 
+    [Test]
+    public async Task Parse_InlineTestModulesAndUnsafeBlocksRemainVisible()
+    {
+        var source = await ParseAsync("""
+            pub(crate) mod outer {
+                #[cfg(test)]
+                pub mod tests {
+                    pub struct Fixture;
+                    mod nested { pub fn helper() { unsafe { probe(); } } }
+                }
+                #[test]
+                fn standalone() { check(); }
+                #[cfg(not(test))]
+                unsafe fn production() {}
+            }
+            """, cancellationToken: CancellationToken.None);
+        Assert.That(source.Types.Single(t => t.Name == "Fixture").Namespace, Is.EqualTo("outer::tests"));
+        Assert.That(source.Types.OfType<RustTypeDeclaration>().Single(t => t.Name == "Fixture").IsTestCode, Is.True);
+        Assert.That(source.Types.SelectMany(t => t.Methods).OfType<RustMethodDeclaration>()
+            .OrderBy(m => m.Line).Select(m => (m.Name, m.IsTestCode)),
+            Is.EqualTo(new[] { ("helper", true), ("standalone", true), ("production", false) }));
+        var block = source.Statements.Single(s => s.Kind == "unsafe");
+        Assert.That(source.Statements.Single(s => s.MemberName == "probe").GetAncestors(), Does.Contain(block));
+    }
+
     // ================================================================
     // Use / imports
     // ================================================================

@@ -55,7 +55,7 @@ internal sealed class RustBodyParser(List<RustToken> tokens, string source, List
             }
 
             if (Value is ";" or ",") { _pos++; continue; }
-            if (Value is "fn" or "async" or "unsafe" or "const" or "extern"
+            if (Value is "fn" or "async" or "unsafe" or "const" or "extern" && Next != "{"
                 && tokens.Skip(_pos).Take(6).Any(t => t.Value == "fn"))
             {
                 _pos = callbacks.ParseNestedFunction(_pos);
@@ -501,6 +501,13 @@ internal sealed class RustBodyParser(List<RustToken> tokens, string source, List
 
             Expression operand = ReadExpression(12, stopAtBrace);
             return new(new("unary") { Name = token.Value, Target = operand.Info }, start, _pos, operand.Roots);
+        }
+        if (token is { Kind: RustTokenKind.Keyword, Value: "unsafe" } && Value == "{")
+        {
+            StatementInfo block = Add(start, "unsafe", null, ["unsafe"], braced: true);
+            Block(block);
+            Finish(block, start);
+            return new(new("block"), start, _pos, [block]);
         }
         if (token.Value is "move" or "async" or "unsafe" or "const")
         {

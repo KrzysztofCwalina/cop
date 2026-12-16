@@ -34,7 +34,8 @@ internal static class PackageResolver
         while (dir is not null)
         {
             string packagesDir = Path.Combine(dir, "packages");
-            if (Directory.Exists(packagesDir))
+            // Windows resolves "packages" to the system-managed AppData\Local\Packages directory.
+            if (!IsWindowsAppPackagesDirectory(dir) && Directory.Exists(packagesDir))
             {
                 paths.Add(packagesDir);
             }
@@ -51,6 +52,11 @@ internal static class PackageResolver
 
         return paths;
     }
+
+    private static bool IsWindowsAppPackagesDirectory(string parent) =>
+        OperatingSystem.IsWindows() && string.Equals(parent,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Resolves a package name to its directory path by searching all feed paths.

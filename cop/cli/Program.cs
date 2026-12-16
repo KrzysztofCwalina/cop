@@ -87,7 +87,9 @@ if (args[0] == "help")
 // cop init — generate agent instruction files
 if (args[0] == "init")
 {
-    HashSet<string> knownInitOptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "--claude", "--al", "--ag", "--ch", "--checks", "--cop-cmd" };
+    HashSet<string> knownInitOptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "--claude", "--al", "--ag", "--ch", "--checks", "--cloud", "--cop-cmd" };
+    bool cloud = false;
+    bool checks = false;
 
     // Extract the --cop-cmd value (supports "--cop-cmd <value>" and "--cop-cmd=<value>")
     // before the unknown-option scan, so its value is never mistaken for an option.
@@ -113,13 +115,20 @@ if (args[0] == "init")
         }
         if (arg.StartsWith('-') && !knownInitOptions.Contains(arg))
         {
-            Console.Error.WriteLine($"Unknown option '{arg}'. Known options: --checks, --claude, --al, --ag, --ch, --cop-cmd");
+            Console.Error.WriteLine($"Unknown option '{arg}'. Known options: --checks, --claude, --al, --ag, --ch, --cloud, --cop-cmd");
             return 1;
         }
+        cloud |= arg.Equals("--cloud", StringComparison.OrdinalIgnoreCase);
+        checks |= arg.Equals("--checks", StringComparison.OrdinalIgnoreCase);
     }
     // cop init --checks — shell out to a coding agent to convert existing instructions into cop rules
-    if (args.Contains("--checks"))
+    if (checks)
     {
+        if (cloud)
+        {
+            Console.Error.WriteLine("Run 'cop init --cloud' separately from 'cop init --checks'.");
+            return 1;
+        }
         return await ChecksCommand.ExecuteAsync(
             args.Contains("--claude") ? InstructionAgent.Claude : InstructionAgent.Copilot);
     }
@@ -134,6 +143,7 @@ if (args[0] == "init")
         IsLocalHookEnabled = localHook,
         IsGlobalHookEnabled = globalHook,
         IsCopilotHookEnabled = copilotHook,
+        IsCloudEnabled = cloud,
         CopCommand = copCmd
     });
 }

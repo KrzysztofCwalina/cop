@@ -5,5 +5,5 @@
   "title": "AI Slop Checks",
   "authors": "cop-team",
   "tags": ["checks", "quality", "ai-slop", "agentic-coding"],
-  "dependencies": ["github.com/KrzysztofCwalina/cop/code: 1.2.0"]
+  "dependencies": ["github.com/KrzysztofCwalina/cop/code"]
 }

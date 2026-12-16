@@ -33,6 +33,9 @@ public sealed record RustMethodDeclaration : MethodDeclaration
     /// <summary>True for <c>extern</c> functions (FFI, e.g. <c>extern "C" fn</c>).</summary>
     public bool IsExtern { get; init; }
 
+    /// <summary>True for a test function or a function in test-only code.</summary>
+    public bool IsTestCode { get; init; }
+
     /// <inheritdoc />
     public override string? LanguageTag => "rust";
 
@@ -42,6 +45,7 @@ public sealed record RustMethodDeclaration : MethodDeclaration
         new("IsUnsafe", IsUnsafe),
         new("IsConst", IsConst),
         new("IsExtern", IsExtern),
+        new("IsTestCode", IsTestCode),
     ];
 
     /// <summary>Registers the cache reconstruction factory so cached Rust methods load back as
@@ -51,5 +55,8 @@ public sealed record RustMethodDeclaration : MethodDeclaration
             baseDecl,
             isUnsafe: flags.TryGetValue("IsUnsafe", out bool u) && u,
             isConst: flags.TryGetValue("IsConst", out bool c) && c,
-            isExtern: flags.TryGetValue("IsExtern", out bool e) && e));
+            isExtern: flags.TryGetValue("IsExtern", out bool e) && e)
+        {
+            IsTestCode = flags.GetValueOrDefault("IsTestCode")
+        });
 }

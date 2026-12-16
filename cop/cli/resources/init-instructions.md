@@ -58,6 +58,24 @@ excerpts directly in the message passed to `toError`/`toWarning`/`toInfo`, not i
 selection bindings. Strict verification is an authoring gate, not execution; run the
 verified program afterward and confirm exact expected violations and nonviolations.
 
+## Rust Rules
+
+Start with `{{COP}} help rust` and the [Rust walkthrough](https://github.com/KrzysztofCwalina/cop/blob/main/docs/languages/rust.md).
+Inline modules preserve their namespaces. Narrow types, methods, and statements with
+`:asRust` and use `IsTestCode` to scope rules before filtering for violations. Use
+`:isUnsafeBlock` for explicit `unsafe { ... }` blocks, not `unsafe fn` declarations.
+
+For Cargo rules, use `codebase.Projects:asRust`: `Dependencies` distinguishes `normal`,
+`dev`, and `build` dependencies and exposes `IsPath`, `Version`, and `Features`.
+Use `WorkspaceRoot`, `WorkspaceDependencies`, `WorkspaceLints`, and `UsesWorkspaceLints`
+for workspace policy. Check `HasLockfile` before counting `LockedPackages` with
+`IsDirect == false` as transitive-only dependencies.
+
+These are structural facts and do not require the optional Rust frontend. If a rule
+needs semantic bindings, install the matching `cop-rust-<rid>.zip` and place its
+`Cop.RustFrontend.Bundle.zip` beside the Cop executable. Treat syntax-only warnings as
+missing semantic coverage; do not infer semantic facts from source text.
+
 ## The Codebase Model
 
 Source is obtained by calling a language package's `parse()` function, which returns a
@@ -121,7 +139,7 @@ let locks = codebase.Statements:asCSharp:isLock
 ```
 
 Available narrowings: `:asCSharp` → `CSharpType`/`CSharpMethod`/`CSharpStatement`, `:asRust` →
-`RustType`/`RustMethod`/`RustStatement`, and likewise `:asJava`, `:asPython`, `:asGo`,
+`RustType`/`RustMethod`/`RustStatement`/`RustProject`, and likewise `:asJava`, `:asPython`, `:asGo`,
 `:asJavaScript`. Run `{{COP}} help <language>` to see each one's extra fields. If the
 language-agnostic model already expresses your rule, **do not** use a narrowing.
 

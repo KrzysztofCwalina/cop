@@ -5,5 +5,5 @@
   "title": "Code Quality Checks (Compatibility)",
   "authors": "cop-team",
   "tags": ["checks", "quality", "compatibility"],
-  "dependencies": ["github.com/KrzysztofCwalina/cop/code: 1.2.0", "github.com/KrzysztofCwalina/cop/ai-slop-checks: 1.0.0"]
+  "dependencies": ["github.com/KrzysztofCwalina/cop/code", "github.com/KrzysztofCwalina/cop/ai-slop-checks"]
 }

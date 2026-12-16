@@ -23,6 +23,69 @@ public class RustProjectDiscoveryTests
     }
 
     [Test]
+    public void Discover_CargoFactsDistinguishWorkspaceAndLockedDependencies()
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "Cargo.toml"), """
+            [workspace]
+            members = ["member"]
+            [workspace.dependencies]
+            shared = { package = "renamed", version = "1", features = ["base"] }
+            [workspace.lints.rust]
+            unsafe_code = "forbid"
+            """);
+        string member = Path.Combine(_tempDir, "member");
+        Directory.CreateDirectory(member);
+        File.WriteAllText(Path.Combine(member, "Cargo.toml"), """
+            [package]
+            name = "member"
+            [lints]
+            workspace = true
+            [dependencies]
+            shared = { workspace = true, features = ["member"] }
+            [dev-dependencies]
+            local = { path = "../local" }
+            [target.'cfg(unix)'.build-dependencies]
+            builder = "3"
+            """);
+        File.WriteAllText(Path.Combine(_tempDir, "Cargo.lock"), """
+            version = 4
+            [[package]]
+            name = "member"
+            version = "0.1.0"
+            dependencies = ["renamed"]
+            [[package]]
+            name = "renamed"
+            version = "1.0.0"
+            source = "registry+https://example.com/index"
+            dependencies = ["leaf 2.0.0"]
+            [[package]]
+            name = "leaf"
+            version = "1.0.0"
+            source = "registry+https://example.com/index"
+            [[package]]
+            name = "leaf"
+            version = "2.0.0"
+            source = "registry+https://example.com/index"
+            """);
+
+        var project = (RustProjectInfo)RustProjectDiscovery.Discover(_tempDir, null).Single();
+        Assert.That(project.WorkspaceRoot, Is.EqualTo("."));
+        Assert.That(project.UsesWorkspaceLints, Is.True);
+        Assert.That(project.WorkspaceLints, Is.EqualTo(new[] { "rust.unsafe_code" }));
+        Assert.That(project.WorkspaceDependencies.Single().Version, Is.EqualTo("1"));
+        Assert.That(project.Dependencies.Select(d => (d.Alias, d.Name, d.Kind, d.IsPath, d.Target)),
+            Is.EqualTo(new[] { ("shared", "renamed", "normal", false, ""), ("local", "local", "dev", true, ""),
+                ("builder", "builder", "build", false, "cfg(unix)") }));
+        Assert.That(project.Dependencies[0].Features, Is.EqualTo(new[] { "base", "member" }));
+        Assert.That(project.Dependencies[1].Path, Is.EqualTo("local"));
+        Assert.That(project.HasLockfile, Is.True);
+        Assert.That(project.LockedPackages.Select(p => (p.Name, p.Version, p.IsDirect)),
+            Is.EqualTo(new[] { ("renamed", "1.0.0", true), ("leaf", "2.0.0", false) }));
+        Assert.That(((RustProjectInfo)RustProjectDiscovery.Discover(member, null).Single()).WorkspaceRoot,
+            Is.EqualTo(".."));
+    }
+
+    [Test]
     public void Discover_SingleCrate_ExtractsNameAndDeps()
     {
         File.WriteAllText(Path.Combine(_tempDir, "Cargo.toml"), """

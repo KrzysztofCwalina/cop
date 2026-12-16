@@ -113,7 +113,8 @@ public static class PackageListCommand
                     continue;
                 }
 
-                List<string> packages = await ListPackagesViaTreeAsync(httpClient, feedParts[1], feedParts[2]);
+                List<string> packages = await ListPackagesViaTreeAsync(httpClient, feedParts[1], feedParts[2],
+                    await GitHubAuthentication.ResolveTokenAsync());
                 if (packages.Count == 0)
                 {
                     Console.WriteLine("  (no packages found)");
@@ -133,11 +134,15 @@ public static class PackageListCommand
     /// Lists packages using the Git Trees API (single call for public repos).
     /// Falls back to gh CLI token if rate-limited.
     /// </summary>
-    private static async Task<List<string>> ListPackagesViaTreeAsync(
-        HttpClient httpClient, string owner, string repo)
+    internal static async Task<List<string>> ListPackagesViaTreeAsync(
+        HttpClient httpClient, string owner, string repo, string? token)
     {
-        // Try master first (most common for existing repos), fall back to main
-        string? token = await GitHubAuthentication.ResolveTokenAsync();
+        if (GitHubPackageSource.GetFeedReleaseRef(owner, repo) is { } releaseRef)
+        {
+            return await TryListFromBranch(httpClient, owner, repo, releaseRef, token) ?? [];
+        }
+
+        // Try master first (most common for existing repos), fall back to main.
         List<string>? packages = await TryListFromBranch(httpClient, owner, repo, "master", token);
         if (packages == null)
         {
