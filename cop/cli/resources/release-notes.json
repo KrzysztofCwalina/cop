@@ -318,6 +318,17 @@
         "C# analysis reuses semantic models and binds facts only for requested statements, reducing CPU work while preserving nullable behavior and full-file diagnostics.",
         "Clearer aligned package, restore, analysis, and summary messages; redirected output stays plain and JSON stays machine-readable."
       ]
+    },
+    {
+      "version": "2026.12.16.1",
+      "approved": true,
+      "features": [
+        "Rust: inline modules are parsed, and `IsTestCode` marks `#[cfg(test)]` / `#[test]` code so rules can target production code only.",
+        "Rust: new Cargo model via `:asRust` on projects (dependency kinds, path vs. external dependencies, workspace root and lints, versions, features, Cargo.lock packages), plus `isUnsafeBlock` for `unsafe { }` blocks.",
+        "`cop init --cloud` generates `.github/workflows/copilot-setup-steps.yml` so GitHub Copilot cloud agent has cop on PATH.",
+        "Fixed: `ai-slop-checks` and `code-quality-checks` now restore, and running cop from under %TEMP% no longer hits the local package discovery safety limit.",
+        "Optional Rust frontend bundle is now available for Windows ARM64."
+      ]
     }
   ]
 }
