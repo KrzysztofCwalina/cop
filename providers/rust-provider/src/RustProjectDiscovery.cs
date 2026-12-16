@@ -112,7 +112,7 @@ public static class RustProjectDiscovery
                 "rust", references.ToList(), packages.ToList(), []))
             {
                 WorkspaceRoot = workspace is null ? "" : Relative(rootPath, workspaceDir),
-                UsesWorkspaceLints = manifest.UsesWorkspaceLints,
+                IsUsingWorkspaceLints = manifest.UsesWorkspaceLints,
                 WorkspaceLints = workspace?.WorkspaceLints.Distinct().Order(StringComparer.Ordinal).ToList() ?? [],
                 Dependencies = dependencies,
                 WorkspaceDependencies = workspace?.WorkspaceDependencies.Values
@@ -145,13 +145,13 @@ public static class RustProjectDiscovery
         {
             return [];
         }
-        var root = packages.FirstOrDefault(p => p.Name == name && p.Source.Length == 0);
+        CargoLockedPackage? root = packages.FirstOrDefault(p => p.Name == name && p.Source.Length == 0);
         if (root is null)
         {
             return [];
         }
 
-        var byName = packages.ToLookup(p => p.Name, StringComparer.Ordinal);
+        ILookup<string, CargoLockedPackage> byName = packages.ToLookup(p => p.Name, StringComparer.Ordinal);
         IEnumerable<CargoLockedPackage> Edges(CargoLockedPackage package)
         {
             foreach (string edge in package.Dependencies)
@@ -168,8 +168,8 @@ public static class RustProjectDiscovery
             }
         }
 
-        var direct = Edges(root).ToHashSet();
-        var seen = new HashSet<CargoLockedPackage> { root };
+        HashSet<CargoLockedPackage> direct = Edges(root).ToHashSet();
+        HashSet<CargoLockedPackage> seen = [root];
         Queue<CargoLockedPackage> queue = new(direct);
         List<CargoLockedPackage> result = [];
         while (queue.TryDequeue(out CargoLockedPackage? package))

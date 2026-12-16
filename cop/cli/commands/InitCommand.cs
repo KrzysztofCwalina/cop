@@ -185,7 +185,8 @@ public static class InitCommand
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var output = new StreamWriter(new FileStream(path, FileMode.CreateNew));
+        using FileStream stream = new(path, FileMode.CreateNew);
+        using StreamWriter output = new(stream);
         output.WriteLine("""
             name: Copilot Setup Steps
             on:

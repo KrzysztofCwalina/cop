@@ -63,7 +63,7 @@ public static class RustBindings
         bindings.Accessors["RustProject"] = new(bindings.Accessors["Project"])
         {
             ["WorkspaceRoot"] = o => ((RustProjectInfo)o).WorkspaceRoot,
-            ["UsesWorkspaceLints"] = o => ((RustProjectInfo)o).UsesWorkspaceLints,
+            ["UsesWorkspaceLints"] = o => ((RustProjectInfo)o).IsUsingWorkspaceLints,
             ["WorkspaceLints"] = o => ((RustProjectInfo)o).WorkspaceLints,
             ["Dependencies"] = o => ((RustProjectInfo)o).Dependencies,
             ["WorkspaceDependencies"] = o => ((RustProjectInfo)o).WorkspaceDependencies,

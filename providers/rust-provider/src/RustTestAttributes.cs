@@ -1,3 +1,5 @@
+// Recognizes Rust attributes that mark test-only code.
+
 namespace Cop.Providers.SourceParsers;
 
 internal static class RustTestAttributes

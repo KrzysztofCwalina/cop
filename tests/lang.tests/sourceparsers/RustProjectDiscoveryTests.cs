@@ -70,7 +70,7 @@ public class RustProjectDiscoveryTests
 
         var project = (RustProjectInfo)RustProjectDiscovery.Discover(_tempDir, null).Single();
         Assert.That(project.WorkspaceRoot, Is.EqualTo("."));
-        Assert.That(project.UsesWorkspaceLints, Is.True);
+        Assert.That(project.IsUsingWorkspaceLints, Is.True);
         Assert.That(project.WorkspaceLints, Is.EqualTo(new[] { "rust.unsafe_code" }));
         Assert.That(project.WorkspaceDependencies.Single().Version, Is.EqualTo("1"));
         Assert.That(project.Dependencies.Select(d => (d.Alias, d.Name, d.Kind, d.IsPath, d.Target)),
