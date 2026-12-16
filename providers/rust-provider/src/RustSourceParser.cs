@@ -38,7 +38,7 @@ public class RustSourceParser : ISourceParser
     public override bool CanCache(string filePath) => _frontend.Value is null;
     /// <inheritdoc />
     public override string GetCacheIdentity(string filePath) =>
-        base.GetCacheIdentity(filePath) + ":" + (_frontend.Value?.Executable ?? "structural-fallback");
+        base.GetCacheIdentity(filePath) + ":" + (_frontend.Value?.Executable ?? "structural-fallback-v2");
 
     /// <inheritdoc />
     public override async ValueTask<SourceFile?> ParseAsync(

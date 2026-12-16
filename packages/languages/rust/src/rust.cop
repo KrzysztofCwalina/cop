@@ -33,6 +33,7 @@ export type RustType = Type & {
     IsTupleStruct : bool,
     IsUnitStruct : bool,
     IsNegativeImpl : bool,
+    IsTestCode : bool,
     Methods : [RustMethod]
 }
 
@@ -73,7 +74,8 @@ export predicate isNegativeImpl(RustType) => RustType.IsNegativeImpl
 export type RustMethod = Method & {
     IsUnsafe : bool,
     IsConst : bool,
-    IsExtern : bool
+    IsExtern : bool,
+    IsTestCode : bool
 }
 
 ## Narrows a Method to a RustMethod (Rust functions only), exposing Rust-specific fields.
@@ -96,7 +98,8 @@ export predicate isGenericMethod(RustMethod) => RustMethod.TypeParameters.Count 
 ## macros) absent from the common model. Reached by narrowing with `asRust`.
 export type RustStatement = Statement & {
     IsMacroCall : bool,
-    IsPanic : bool
+    IsPanic : bool,
+    IsTestCode : bool
 }
 
 ## Narrows a Statement to a RustStatement (Rust statements only), exposing Rust-specific fields.
@@ -108,3 +111,46 @@ export predicate isMacroCall(RustStatement) => RustStatement.IsMacroCall
 
 ## True for a panic-like macro (`panic!` / `todo!` / `unimplemented!` / `unreachable!`).
 export predicate isPanic(RustStatement) => RustStatement.IsPanic
+
+## True for an explicit unsafe block, not an unsafe function declaration.
+export predicate isUnsafeBlock(RustStatement) => RustStatement.Kind == unsafe
+
+## A declared Cargo dependency, with workspace defaults applied.
+## Kind is normal, dev, or build. Target is empty for unconditional dependencies.
+## Path is relative to the analysis root and empty for non-path dependencies.
+export type CargoDependency = {
+    Alias : string,
+    Name : string,
+    Kind : string,
+    Target : string,
+    Version : string,
+    Features : [string],
+    Path : string,
+    IsPath : bool,
+    Inherited : bool
+}
+
+## A package reachable from this crate in Cargo.lock. Source is empty for local packages.
+## IsDirect distinguishes direct edges from transitive-only dependencies.
+export type CargoLockedPackage = {
+    Name : string,
+    Version : string,
+    Source : string,
+    IsDirect : bool
+}
+
+## Cargo manifest and lockfile facts for a Rust project.
+## WorkspaceRoot is relative to the target, `.` at its root, or empty outside a workspace.
+## WorkspaceLints contains declared lint names (for example `rust.unsafe_code`).
+export type RustProject = Project & {
+    WorkspaceRoot : string,
+    UsesWorkspaceLints : bool,
+    WorkspaceLints : [string],
+    Dependencies : [CargoDependency],
+    WorkspaceDependencies : [CargoDependency],
+    HasLockfile : bool,
+    LockedPackages : [CargoLockedPackage]
+}
+
+## Narrows a Project to its Cargo-specific facts.
+export predicate asRust(Project) : RustProject => Project.Language == rust

@@ -2,6 +2,7 @@
 
 using Cop.Core;
 using Cop.Providers.SourceModel;
+using static Cop.Providers.RustProjectInfo;
 
 namespace Cop.Providers;
 
@@ -35,6 +36,7 @@ public static class RustBindings
             ["IsTupleStruct"] = o => (object)((RustTypeDeclaration)o).IsTupleStruct,
             ["IsUnitStruct"] = o => (object)((RustTypeDeclaration)o).IsUnitStruct,
             ["IsNegativeImpl"] = o => (object)((RustTypeDeclaration)o).IsNegativeImpl,
+            ["IsTestCode"] = o => ((RustTypeDeclaration)o).IsTestCode,
         };
         bindings.Accessors["RustType"] = rustAccessors;
 
@@ -44,6 +46,7 @@ public static class RustBindings
             ["IsUnsafe"] = o => (object)((RustMethodDeclaration)o).IsUnsafe,
             ["IsConst"] = o => (object)((RustMethodDeclaration)o).IsConst,
             ["IsExtern"] = o => (object)((RustMethodDeclaration)o).IsExtern,
+            ["IsTestCode"] = o => ((RustMethodDeclaration)o).IsTestCode,
         };
         bindings.Accessors["RustMethod"] = rustMethodAccessors;
 
@@ -52,9 +55,42 @@ public static class RustBindings
         {
             ["IsMacroCall"] = o => (object)((RustStatementInfo)o).IsMacroCall,
             ["IsPanic"] = o => (object)((RustStatementInfo)o).IsPanic,
+            ["IsTestCode"] = o => ((RustStatementInfo)o).Method is RustMethodDeclaration { IsTestCode: true },
         };
         bindings.Accessors["RustStatement"] = rustStatementAccessors;
 
+        bindings.ClrTypeMappings[typeof(RustProjectInfo)] = "RustProject";
+        bindings.Accessors["RustProject"] = new(bindings.Accessors["Project"])
+        {
+            ["WorkspaceRoot"] = o => ((RustProjectInfo)o).WorkspaceRoot,
+            ["UsesWorkspaceLints"] = o => ((RustProjectInfo)o).IsUsingWorkspaceLints,
+            ["WorkspaceLints"] = o => ((RustProjectInfo)o).WorkspaceLints,
+            ["Dependencies"] = o => ((RustProjectInfo)o).Dependencies,
+            ["WorkspaceDependencies"] = o => ((RustProjectInfo)o).WorkspaceDependencies,
+            ["HasLockfile"] = o => ((RustProjectInfo)o).HasLockfile,
+            ["LockedPackages"] = o => ((RustProjectInfo)o).LockedPackages,
+        };
+        bindings.ClrTypeMappings[typeof(CargoDependency)] = "CargoDependency";
+        bindings.Accessors["CargoDependency"] = new()
+        {
+            ["Alias"] = o => ((CargoDependency)o).Alias,
+            ["Name"] = o => ((CargoDependency)o).Name,
+            ["Kind"] = o => ((CargoDependency)o).Kind,
+            ["Target"] = o => ((CargoDependency)o).Target,
+            ["Version"] = o => ((CargoDependency)o).Version,
+            ["Features"] = o => ((CargoDependency)o).Features,
+            ["Path"] = o => ((CargoDependency)o).Path,
+            ["IsPath"] = o => ((CargoDependency)o).IsPath,
+            ["Inherited"] = o => ((CargoDependency)o).Inherited,
+        };
+        bindings.ClrTypeMappings[typeof(CargoLockedPackage)] = "CargoLockedPackage";
+        bindings.Accessors["CargoLockedPackage"] = new()
+        {
+            ["Name"] = o => ((CargoLockedPackage)o).Name,
+            ["Version"] = o => ((CargoLockedPackage)o).Version,
+            ["Source"] = o => ((CargoLockedPackage)o).Source,
+            ["IsDirect"] = o => ((CargoLockedPackage)o).IsDirect,
+        };
         CodeBindings.AddDerivedAsyncAccessors(bindings);
         return bindings;
     }

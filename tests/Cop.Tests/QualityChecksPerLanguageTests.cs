@@ -441,7 +441,9 @@ public class QualityChecksPerLanguageTests
             """");
         await AssertFindings("rust", [
             "constantAssertions tests/it.rs:14",
+            "disabledTests src/lib.rs:25",
             "disabledTests tests/it.rs:8",
+            "assertionFreeTests src/lib.rs:22",
             "assertionFreeTests tests/it.rs:4",
             "blanketWarningSuppressions src/lib.rs:8",
             "weakCryptoCalls src/lib.rs:12",

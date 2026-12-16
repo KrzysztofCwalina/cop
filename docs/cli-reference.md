@@ -514,6 +514,7 @@ Generate agent integration files for coding agents so they can write and run cop
 
 ```bash
 cop init [--claude] [--al] [--ag] [--ch] [--cop-cmd "<invocation>"]
+cop init --cloud [--ch]
 cop init --checks [--claude]
 ```
 
@@ -576,6 +577,17 @@ cop init --claude
 # Updated: .claude/commands/cop.md
 # 2 file(s) updated. Agents will now discover cop language context automatically.
 ```
+
+### cop init --cloud
+
+Run this at the repository root for GitHub Copilot cloud agent. It writes the usual
+agent instructions and creates `.github/workflows/copilot-setup-steps.yml`, which
+installs the latest released Agent Cop on the Ubuntu x64 runner. Commit the generated
+files to the default branch. If the setup workflow already exists, Cop leaves it
+unchanged; add the Cop installation to that workflow yourself.
+
+The generated workflow installs the base CLI, not optional language frontends.
+See the [Rust walkthrough](languages/rust.md) for rule examples and semantic analysis setup.
 
 ### cop init --checks
 
@@ -871,6 +883,8 @@ cop package <subcommand>
 ### cop package list
 
 Browse all available packages across configured feeds.
+The default Cop feed lists packages from the installed Cop version's release tag,
+the same tag used by restore. Packages added after that release won't appear.
 
 ```bash
 cop package list

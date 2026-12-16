@@ -79,6 +79,35 @@ jobs:
         shell: pwsh
         run: dotnet test tests/lang.tests/Lang.Tests.csproj -c Debug --logger "console;verbosity=normal"
 
+  rust-windows-arm64:
+    name: Build & smoke test the Windows ARM64 Rust bundle
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Set up pinned ARM64 Rust toolchain
+        shell: pwsh
+        run: |
+          $version = (Get-Content providers/rust-provider/native/stdlib.json -Raw | ConvertFrom-Json).release
+          $toolchain = "$version-aarch64-pc-windows-msvc"
+          rustup toolchain install $toolchain --profile minimal --no-self-update
+          if ($LASTEXITCODE -ne 0) { throw 'ARM64 Rust toolchain installation failed.' }
+          "RUSTUP_TOOLCHAIN=$toolchain" | Add-Content $env:GITHUB_ENV
+      - name: Build and verify Windows ARM64 distribution
+        shell: pwsh
+        run: |
+          ./install/publish.ps1 -Runtimes win-arm64
+          ./install/publish-rust-bundle.ps1 -Runtime win-arm64
+          ./install/provider-smoke.ps1 -Executable install/win-arm64/cop.exe -Languages rust -RustBundlePath install/native-bundles/win-arm64/bundle.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cop-rust-win-arm64
+          path: install/cop-rust-win-arm64.zip
+          if-no-files-found: error
+
   # Informational: runs the tests that pin documented-but-currently-broken
   # behavior (tagged [Category("PendingFix")] + [Explicit]). These are runnable specs for
   # filed bugs. Assertion failures are reported in the summary without a red check;

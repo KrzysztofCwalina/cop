@@ -15,6 +15,62 @@ namespace Cop.Tests;
 public class ReleasePackageCompatibilityTests
 {
     [Test]
+    public async Task DefaultCatalogueOnlyListsPackagesFromTheRestoreRelease()
+    {
+        string releaseRef = $"v{ProviderCompatibility.HostVersion}";
+        using var http = new HttpClient(new CatalogueHandler(releaseRef));
+        var packages = await PackageListCommand.ListPackagesViaTreeAsync(http, "KrzysztofCwalina", "cop", null);
+        Assert.That(packages, Is.EqualTo(new[] { "code" }));
+    }
+
+    [TestCase("ai-slop-checks", new[] { "ai-slop-checks", "code" })]
+    [TestCase("code-quality-checks", new[] { "ai-slop-checks", "code", "code-quality-checks" })]
+    public async Task QualityPackagesRestoreTogetherFromOneRelease(string name, string[] expected)
+    {
+        string repository = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", ".."));
+        string releaseRef = $"v{ProviderCompatibility.HostVersion}";
+        using var http = new HttpClient(new QualityPackageHandler(repository, releaseRef));
+        var resolver = new DependencyResolver(new GitHubPackageSource(http));
+        var packages = await resolver.ResolveAsync([PackageReference.Parse($"github.com/KrzysztofCwalina/cop/{name}")]);
+        Assert.That(packages.Select(package => (package.PackageName, package.Version)),
+            Is.EqualTo(expected.Select(package => (package, releaseRef))));
+    }
+
+    private sealed class QualityPackageHandler(string repository, string releaseRef) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Uri uri = request.RequestUri!;
+            const string prefix = "/repos/KrzysztofCwalina/cop/contents/";
+            Assert.That(uri.Query, Is.EqualTo($"?ref={releaseRef}"));
+            string path = Path.Combine(repository, uri.AbsolutePath[prefix.Length..]);
+            if (File.Exists(path))
+            {
+                string content = Convert.ToBase64String(File.ReadAllBytes(path));
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    { Content = new StringContent($$"""{"content":"{{content}}"}""") });
+            }
+            if (uri.AbsolutePath == prefix + "packages")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    { Content = new StringContent("""[{"type":"dir","name":"checks"},{"type":"dir","name":"core"}]""") });
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+
+    private sealed class CatalogueHandler(string releaseRef) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string json = request.RequestUri!.AbsolutePath.EndsWith($"/{releaseRef}", StringComparison.Ordinal)
+                ? """{"tree":[{"path":"packages/core/code/cop.json"}]}"""
+                : """{"tree":[{"path":"packages/checks/ai-slop-checks/cop.json"},{"path":"packages/checks/code-quality-checks/cop.json"}]}""";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
+        }
+    }
+
+    [Test]
     public void Issue093_AllShippedClrProvidersMatchTheHostRelease()
     {
         var root = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", ".."));

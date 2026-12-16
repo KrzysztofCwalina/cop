@@ -19,9 +19,32 @@ public static class RustSchema
 
     private static ProviderSchema Build() => CodeSchema.Extend(
         CodeSchema.BoolSubtype("RustType", "Type",
-            "IsTrait", "IsImpl", "IsUnsafe", "IsUnion", "IsTupleStruct", "IsUnitStruct", "IsNegativeImpl"),
+            "IsTrait", "IsImpl", "IsUnsafe", "IsUnion", "IsTupleStruct", "IsUnitStruct", "IsNegativeImpl", "IsTestCode"),
         CodeSchema.BoolSubtype("RustMethod", "Method",
-            "IsUnsafe", "IsConst", "IsExtern"),
+            "IsUnsafe", "IsConst", "IsExtern", "IsTestCode"),
         CodeSchema.BoolSubtype("RustStatement", "Statement",
-            "IsMacroCall", "IsPanic"));
+            "IsMacroCall", "IsPanic", "IsTestCode"),
+        new ProviderTypeSchema
+        {
+            Name = "RustProject", Base = "Project",
+            Properties = [Property("WorkspaceRoot"), Property("UsesWorkspaceLints", "bool"),
+                Property("WorkspaceLints", collection: true), Property("Dependencies", "CargoDependency", true),
+                Property("WorkspaceDependencies", "CargoDependency", true), Property("HasLockfile", "bool"),
+                Property("LockedPackages", "CargoLockedPackage", true)]
+        },
+        new ProviderTypeSchema
+        {
+            Name = "CargoDependency",
+            Properties = [Property("Alias"), Property("Name"), Property("Kind"), Property("Target"),
+                Property("Version"), Property("Features", collection: true), Property("Path"),
+                Property("IsPath", "bool"), Property("Inherited", "bool")]
+        },
+        new ProviderTypeSchema
+        {
+            Name = "CargoLockedPackage",
+            Properties = [Property("Name"), Property("Version"), Property("Source"), Property("IsDirect", "bool")]
+        });
+
+    private static ProviderPropertySchema Property(string name, string type = "string", bool collection = false) =>
+        new() { Name = name, Type = type, IsCollection = collection };
 }

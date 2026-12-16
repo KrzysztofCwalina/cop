@@ -23,9 +23,89 @@ $fixtures = @(
     @{ Language = 'cop'; Extension = '.cop'; Source = "type Alpha = { Value : string }`nfunction Run(value : string) => ping(value)"; Malformed = 'type Alpha = { Value :' }
 )
 
-function Invoke-SmokeProcess([string[]]$Arguments) {
+function Test-RustProjectSmoke {
+    $target = Join-Path $smokeDir 'rust-project'
+    $crate = Join-Path $target 'member'
+    New-Item -ItemType Directory -Path $crate -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $target 'Cargo.toml') -Encoding utf8 -Value @'
+[workspace]
+members = ["member"]
+[workspace.dependencies]
+direct = { version = "1", features = ["example"] }
+[workspace.lints.rust]
+unsafe_code = "warn"
+'@
+    Set-Content -LiteralPath (Join-Path $crate 'Cargo.toml') -Encoding utf8 -Value @'
+[package]
+name = "member"
+version = "0.1.0"
+edition = "2024"
+[lib]
+path = "sample.rs"
+[dependencies]
+direct.workspace = true
+[lints]
+workspace = true
+'@
+    Set-Content -LiteralPath (Join-Path $target 'Cargo.lock') -Encoding utf8 -Value @'
+version = 4
+[[package]]
+name = "member"
+version = "0.1.0"
+dependencies = ["direct"]
+[[package]]
+name = "direct"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = ["leaf"]
+[[package]]
+name = "leaf"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+'@
+    Set-Content -LiteralPath (Join-Path $crate 'sample.rs') -Encoding utf8 -Value @'
+pub mod outer {
+    #[cfg(test)]
+    mod tests {
+        pub struct Fixture;
+        #[test]
+        fn helper() { unsafe { probe(); } }
+        unsafe fn probe() {}
+    }
+    fn production() {}
+}
+'@
+    $programDir = Join-Path $smokeDir 'rust-project-checks'
+    New-Item -ItemType Directory -Path $programDir | Out-Null
+    $program = Join-Path $programDir 'main.cop'
+    $feed = (Join-Path $RepoRoot 'packages').Replace('\', '/').Replace("'", "\'")
+    Set-Content -LiteralPath $program -Encoding utf8 -Value @"
+feed '$feed'
+import code
+import rust
+let cb = rust.parse()
+let types = cb.Types:asRust.Where(item.Name == 'Fixture' && item.IsTestCode && item.Namespace == 'outer::tests')
+let methods = cb.Methods:asRust.Where(item.IsTestCode)
+let blocks = cb.Statements:asRust:isUnsafeBlock.Where(item.IsTestCode)
+let projects = cb.Projects:asRust.Where(item.UsesWorkspaceLints && item.WorkspaceRoot == '.' && item.HasLockfile)
+command MAIN = foreach projects => 'RUST-FACTS {types.Count} {methods.Count} {blocks.Count} {item.WorkspaceLints.Count} {item.Dependencies.Count} {item.LockedPackages.Where(!item.IsDirect).Count}'
+"@
+    $verification = Invoke-SmokeProcess @('verify', $program) $programDir
+    if ($verification.ExitCode -ne 0) {
+        throw "Rust project smoke failed verification:`n$($verification.Stdout)`n$($verification.Stderr)"
+    }
+    foreach ($run in 1..2) {
+        $result = Invoke-SmokeProcess @($program, '-t', $target, '--no-color') $programDir
+        if ($result.ExitCode -ne 0 -or $result.Stdout.Trim() -ne 'RUST-FACTS 1 2 1 1 1 1') {
+            throw "Rust project smoke run $run failed (exit $($result.ExitCode)):`n$($result.Stdout)`n$($result.Stderr)"
+        }
+    }
+    Write-Host '  Verified Rust test modules, unsafe blocks, and Cargo workspace and lockfile facts from TEMP.'
+}
+
+function Invoke-SmokeProcess([string[]]$Arguments, [string]$WorkingDirectory = $RepoRoot) {
     $start = [System.Diagnostics.ProcessStartInfo]::new($Executable)
-    $start.WorkingDirectory = $RepoRoot
+    $start.WorkingDirectory = $WorkingDirectory
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.RedirectStandardOutput = $true
@@ -153,6 +233,9 @@ command MAIN = print('PUBLISH-SMOKE $language {alpha.Count} {runs.Count} {calls.
     }
     if ($Languages -contains 'cop') {
         Test-SemanticSmoke 'cop' "function get(value : string) : int => value.Length`nlet result = 'hello':get()" '.cop' 'get' 'int' 'string'
+    }
+    if ($Languages -contains 'rust') {
+        Test-RustProjectSmoke
     }
     if ($RustBundlePath -and $Languages -contains 'rust') {
         Test-SemanticSmoke 'rust' 'pub struct Alpha; impl Alpha { pub fn get(&self, value: u32) -> u32 { value } } pub fn run() { let a = Alpha; a.get(1); }' '.rs' 'get' 'u32'
