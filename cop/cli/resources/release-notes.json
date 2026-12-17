@@ -329,6 +329,17 @@
         "Fixed: `ai-slop-checks` and `code-quality-checks` now restore, and running cop from under %TEMP% no longer hits the local package discovery safety limit.",
         "Optional Rust frontend bundle is now available for Windows ARM64."
       ]
+    },
+    {
+      "version": "2026.12.16.2",
+      "approved": true,
+      "features": [
+        "`files()`, `folders()` and the language parsers skip git-ignored paths (such as `target/`) when the target is inside a git repository.",
+        "Normal runs no longer write `.github/instructions/code.instructions.md` into the checked folder; only `cop init` and `cop package restore` do.",
+        "`toError`/`toWarning`/`toInfo` now accept files from the `files` package and the code model without requiring a change-scoped review.",
+        "`cop update --rust` installs the optional Rust frontend bundle for full Rust analysis; `cop vscode --insiders` installs into VS Code Insiders.",
+        "Fixed: `containsAll` returns false when an item is missing, and optional parameters (`T?`) let `cop verify` catch missing values instead of crashing at run time."
+      ]
     }
   ]
 }
