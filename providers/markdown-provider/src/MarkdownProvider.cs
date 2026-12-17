@@ -228,8 +228,7 @@ public class MarkdownProvider : DataProvider
 
         foreach (string subDir in Directory.GetDirectories(dir))
         {
-            string dirName = Path.GetFileName(subDir);
-            if (excluded is not null && excluded.Contains(dirName))
+            if (PathExclusions.IsExcludedDirectory(excluded, subDir))
             {
                 continue;
             }

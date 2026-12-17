@@ -217,7 +217,7 @@ public static class JavaScriptProjectDiscovery
             foreach (string? subdirectory in Directory.EnumerateDirectories(directory).Order(StringComparer.Ordinal))
             {
                 string name = Path.GetFileName(subdirectory);
-                if (name is "node_modules" or ".git" || excluded?.Contains(name) == true ||
+                if (name is "node_modules" or ".git" || PathExclusions.IsExcludedDirectory(excluded, subdirectory) ||
                     File.GetAttributes(subdirectory).HasFlag(FileAttributes.ReparsePoint))
                 {
                     continue;

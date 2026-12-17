@@ -38,6 +38,9 @@ public class ProviderQueryService : IAsyncDisposable
         _diagLog = diagLog;
     }
 
+    /// <summary>Directory and Git-ignore exclusions applied to every provider walk.</summary>
+    public IReadOnlySet<string>? ExcludedDirectories => _excludedDirectories;
+
     /// <summary>
     /// Registers a provider so it can be queried by name at evaluation time.
     /// </summary>

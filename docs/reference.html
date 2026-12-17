@@ -2399,7 +2399,7 @@ const packages = {
       {
         "name": "importsAny",
         "appliesTo": "File",
-        "desc": "Matches exact entries in File.Usings, not resolved symbol dependencies."
+        "desc": "Matches exact entries in File.Usings, not resolved symbol dependencies. A missing file imports nothing."
       },
       {
         "name": "referencesAny",
@@ -2783,7 +2783,7 @@ const packages = {
       {
         "name": "inFolders",
         "appliesTo": "File",
-        "desc": "Tests whether a file's path starts with any of the given folders, e.g. ['tests/', 'samples/']."
+        "desc": "Tests whether a file's path starts with any of the given folders, e.g. ['tests/', 'samples/'].\nA missing file (nic) is in no folder."
       },
       {
         "name": "isCSharp",
@@ -4041,6 +4041,11 @@ const packages = {
         "desc": "Returns true if any value is a case-insensitive substring of the string.\nExample: 'RegexCache':containsAny(['regex', 'filter'])"
       },
       {
+        "name": "containsAll",
+        "appliesTo": "string",
+        "desc": "Returns true if every value is a case-insensitive substring of the string.\nExample: 'RegexCache':containsAll(['regex', 'cache'])"
+      },
+      {
         "name": "text",
         "appliesTo": "string",
         "desc": "Converts a string to text (identity — returns string as-is)."
@@ -4417,6 +4422,13 @@ const packages = {
         "returns": "bool",
         "appliesTo": "[string]",
         "desc": "Returns true if collection contains any of the values in the second collection.\nExample: tags:containsAny(['api', 'public'])"
+      },
+      {
+        "name": "containsAll",
+        "params": "items: [string], values: [string]",
+        "returns": "bool",
+        "appliesTo": "[string]",
+        "desc": "Returns true if collection contains every one of the values in the second collection.\nExample: tags:containsAll(['api', 'public'])"
       },
       {
         "name": "text",

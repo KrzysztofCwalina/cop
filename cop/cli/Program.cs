@@ -154,14 +154,15 @@ if (args[0] == "update")
     return await UpdateCommand.ExecuteAsync(new UpdateOptions
     {
         IsForced = args.Contains("--force") || args.Contains("-f"),
-        IsLocal = args.Contains("--local")
+        IsLocal = args.Contains("--local"),
+        IsRustRequested = args.Contains("--rust")
     });
 }
 
 // cop vscode — install VS Code extension
 if (args[0] == "vscode")
 {
-    return await VscodeCommand.ExecuteAsync();
+    return await VscodeCommand.ExecuteAsync(args.Skip(1).ToArray());
 }
 
 // cop checks — inspect repository check declarations without running them

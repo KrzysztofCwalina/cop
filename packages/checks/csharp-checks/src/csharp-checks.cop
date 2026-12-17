@@ -254,8 +254,8 @@ function referenceIdentity(reference: TypeReference) : string =>
 ## CA1812: Find concrete internal classes without a constructor call in this codebase.
 ## Reflection and construction in unparsed source are not visible to this heuristic.
 export function uninstantiatedInternal(cb: Codebase) : [Violation] => internalTypesWithoutCalls(cb.Types, cb.Calls
-        .Where(item.MemberName == nic && item.ValueType.Name != nic)
-        .Select(referenceIdentity(item.ValueType)))
+        .Where(item.MemberName == nic && item.ValueType != nic && item.ValueType.Name != nic)
+        .Select(item.ValueType != nic ? referenceIdentity(item.ValueType) : ''))
         :toWarning(
             'CA1812: No constructor call found for internal class {item.Name}',
             nameof(uninstantiated-internal))

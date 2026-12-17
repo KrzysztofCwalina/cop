@@ -607,7 +607,7 @@ public static class CodeCollectionBuilder
             }))
             {
                 string ext = Path.GetExtension(file);
-                if (parsers.GetParser(ext) != null)
+                if (parsers.GetParser(ext) != null && !PathExclusions.IsIgnoredFile(excluded, file))
                 {
                     result.Add(file);
                 }
@@ -624,8 +624,7 @@ public static class CodeCollectionBuilder
 
             foreach (string subDir in subDirs)
             {
-                string dirName = Path.GetFileName(subDir);
-                if (excluded is not null && excluded.Contains(dirName))
+                if (PathExclusions.IsExcludedDirectory(excluded, subDir))
                 {
                     continue;
                 }

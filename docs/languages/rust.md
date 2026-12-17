@@ -22,11 +22,18 @@ cop --version
 ### Rust syntax and semantic analysis
 
 Cop supports an **optional pinned rust-analyzer frontend** (`ra_ap_*` 0.0.358).
-The base executable does not contain or require this native dependency. To opt in,
-download `cop-rust-<rid>.zip` for your platform and extract its
-`Cop.RustFrontend.Bundle.zip` beside `cop`/`cop.exe`. No compiler or source download
-occurs automatically. Remove that archive to opt out; existing user-cache entries
-alone never enable the frontend.
+The base executable does not contain or require this native dependency. To opt in, run:
+
+```bash
+cop update --rust
+```
+
+This downloads `cop-rust-<rid>.zip` for your platform from the latest release and places its
+`Cop.RustFrontend.Bundle.zip` beside `cop`/`cop.exe` in `~/.cop`. Once installed, later
+`cop update` runs refresh the bundle together with the executable. You can also download
+`cop-rust-<rid>.zip` manually and extract its `Cop.RustFrontend.Bundle.zip` beside the
+executable. No compiler or source download occurs automatically. Remove that archive to
+opt out; existing user-cache entries alone never enable the frontend.
 
 On Windows ARM64, use `cop-rust-win-arm64.zip` with the ARM64 Cop executable. The
 Windows ARM64 CI job builds and smoke-tests this archive on a native runner and
@@ -463,6 +470,10 @@ call syntax can be inspected, but macro expansion, name/type resolution, trait s
 and conditional-compilation evaluation are not known. Unsupported expressions have
 `CodeExpression.Kind == 'other'`, not fabricated semantic facts. Deep inputs are bounded
 and diagnosed instead of hanging or overflowing the stack.
+
+When the target is inside a Git work tree, `rust.parse()` and `files.files()`/`files.folders()`
+skip paths Git ignores, so `target/`, `.worktrees/`, and other ignored folders never appear
+in results and need no allowlist entries.
 
 Cargo summaries are read directly from manifests. Both quoting styles, quoted keys,
 dependency subtables, target/dev/build dependencies, renamed crates, and nearest-workspace

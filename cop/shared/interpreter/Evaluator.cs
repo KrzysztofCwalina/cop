@@ -591,6 +591,18 @@ public sealed class Evaluator
         // Method call dispatch: obj.method(args) → try method(obj, args) via FFI
         if (call.Callee is MemberExpr mem)
         {
+            // Package-qualified calls (files.files()) must bind to that package's export even when
+            // the package name is also an exported function name, which prevents its proxy binding.
+            if (mem.Object is IdentifierExpr packageId
+                && env.TryLookup($"{packageId.Name}.{mem.Member}", out CopValue? qualifiedValue)
+                && qualifiedValue is ICopCallable qualifiedCallable
+                && (!env.TryLookup(packageId.Name, out CopValue? packageValue)
+                    || packageValue is CopProviderProxy or CopFunction or CopFunctionGroup))
+            {
+                List<CopValue> qualifiedArgs = await EvalArgumentsAsync(call.Args, env, cancellationToken);
+                return await InvokeWithLineAsync(qualifiedCallable, qualifiedArgs, env, call.Line, cancellationToken: cancellationToken);
+            }
+
             CopValue obj = (await ForceValueAsync((await EvalAsync(mem.Object, env, cancellationToken: cancellationToken)), cancellationToken: cancellationToken));
 
             // Per-item collection transforms (Select/Where/OrderBy) evaluate their
@@ -1912,7 +1924,7 @@ public sealed class Evaluator
             }
         }
 
-        if (methodName is "containsAny" or "ca"
+        if (methodName is "containsAny" or "ca" or "containsAll"
             && _ffi.Resolve(methodName) is { } builtin
             && (!env.TryLookup(methodName, out CopValue? binding) || binding is CopExternalFunction))
         {
@@ -2373,7 +2385,7 @@ public sealed class Evaluator
             return false;
         }
 
-        if ((name is "contains" or "containsAny") && overloads.Any(o =>
+        if ((name is "contains" or "containsAny" or "containsAll") && overloads.Any(o =>
             o.Declaration.Body is IntrinsicBody
             && o.Declaration.Params.Count == argCount + 1
             && o.Declaration.Params[0].Type is { Name: "string", IsCollection: false }))

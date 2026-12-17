@@ -32,6 +32,7 @@ public class DocumentedFeatureCoverageTests
             ["concat"] = CoveredBy("DocumentedOperationsExecutionTests"),
             ["contains"] = CoveredBy("CodebaseModelPopulationTests"),
             ["containsAny"] = CoveredBy("doc-samples"),
+            ["containsAll"] = CoveredBy("FeedbackRegressionTests.ContainsAll_IsFalseWhenAnyValueIsMissing"),
             ["containsKey"] = CoveredBy("DocumentedOperationsExecutionTests"),
             ["count"] = CoveredBy("doc-samples"),
             ["Count"] = CoveredBy("LanguageFeatureExecutionTests"),

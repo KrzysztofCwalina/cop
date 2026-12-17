@@ -67,7 +67,7 @@ public class RustProvider : DataProvider
 
         ProviderWarnings.ReportOnce("rust", query.RootPath ?? string.Empty,
             "Rust analysis is syntax-only because Cop's maintained Rust frontend is unavailable. " +
-            "Install the optional cop-rust-<rid>.zip language bundle beside cop to enable it. " +
+            "Run 'cop update --rust' (or extract the optional cop-rust-<rid>.zip bundle beside cop) to enable it. " +
             "Using the built-in structural parser; macro expansion, name/type resolution, and cfg evaluation are unavailable. " +
             "No Cargo build, downloads, or target code execution are performed.");
     }

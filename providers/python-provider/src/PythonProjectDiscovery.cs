@@ -245,7 +245,7 @@ public static class PythonProjectDiscovery
 
             foreach (string? child in Directory.EnumerateDirectories(directory).Order(StringComparer.Ordinal))
             {
-                if (excluded?.Contains(Path.GetFileName(child)) == true)
+                if (PathExclusions.IsExcludedDirectory(excluded, child))
                 {
                     continue;
                 }

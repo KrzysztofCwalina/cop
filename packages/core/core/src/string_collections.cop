@@ -10,3 +10,8 @@ export function contains(items: [string], value: string) : bool
 ## Example: tags:containsAny(['api', 'public'])
 export function containsAny(items: [string], values: [string]) : bool 
     => values.any((value) => items.contains(value))
+
+## Returns true if collection contains every one of the values in the second collection.
+## Example: tags:containsAll(['api', 'public'])
+export function containsAll(items: [string], values: [string]) : bool 
+    => values.all((value) => items.contains(value))

@@ -267,16 +267,9 @@ public static class RunCommand
 
         Action<string>? diagLog = diag ? msg => Console.Error.WriteLine(ColorDiagLine(msg)) : null;
 
-        // Auto-restore missing imports before execution
+        // Auto-restore missing imports before execution. Package instructions are placed only by
+        // explicit commands (cop init / cop restore) so runs never write into the analyzed folder.
         bool restoredPackages = await AutoRestoreImportsAsync(scriptsDir, diagLog);
-
-        // Surface imported packages' instructions to coding agents by placing their
-        // instructions/*.md into the analysis target's .github/instructions/ (idempotent — a no-op
-        // when the content is unchanged, so this does not churn the working tree on repeated runs).
-        if (reviewOptions?.Scope != "pr")
-        {
-            PlaceInstructionsForImports(scriptsDir, rootPath, diagLog);
-        }
 
         // Discover user-global check files (~/.cop/checks/) to include alongside project checks
         string[] userCheckFiles = await GetUserCheckFilesAsync(diagLog);
@@ -1294,7 +1287,7 @@ public static class RunCommand
     /// feed paths, then delegates to <see cref="InstructionPlacement.PlaceFromPackageDir"/>
     /// (which is idempotent and a no-op for packages without an instructions/ folder).
     /// </summary>
-    private static void PlaceInstructionsForImports(string scriptsDir, string repoRoot, Action<string>? diagLog)
+    internal static void PlaceInstructionsForImports(string scriptsDir, string repoRoot, Action<string>? diagLog)
     {
         try
         {

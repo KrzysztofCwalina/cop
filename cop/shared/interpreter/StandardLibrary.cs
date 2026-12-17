@@ -806,52 +806,8 @@ public static class StandardLibrary
             return CopBool.Of(str.Contains(sub, StringComparison.OrdinalIgnoreCase));
         });
 
-        ffi.RegisterAsync("containsAny", async (args, env, cancellationToken) =>
-        {
-            if (args.Count != 2)
-            {
-                throw new CopEvaluationException("containsAny() requires a value and a collection of strings");
-            }
-
-            CopValue subject = await Evaluator.ForceValueAsync(args[0], cancellationToken);
-            CopValue candidates = await Evaluator.ForceValueAsync(args[1], cancellationToken);
-            if (candidates is not (CopList or CopLazyCollection or CopQueryable))
-            {
-                throw new CopEvaluationException("containsAny() requires a collection of strings as its second argument");
-            }
-
-            List<string> values = [];
-            await foreach (CopValue candidate in CoerceToEnumerableAsync(candidates, cancellationToken))
-            {
-                if (await Evaluator.ForceValueAsync(candidate, cancellationToken) is not CopString value)
-                {
-                    throw new CopEvaluationException("containsAny() requires a collection of strings as its second argument");
-                }
-                values.Add(value.Value);
-            }
-
-            if (subject is CopString text)
-            {
-                return CopBool.Of(values.Any(value => text.Value.Contains(value, StringComparison.OrdinalIgnoreCase)));
-            }
-            if (subject is CopList or CopLazyCollection or CopQueryable)
-            {
-                await foreach (CopValue item in CoerceToEnumerableAsync(subject, cancellationToken))
-                {
-                    if (await Evaluator.ForceValueAsync(item, cancellationToken) is not CopString value)
-                    {
-                        throw new CopEvaluationException("containsAny() requires a string or a collection of strings");
-                    }
-                    if (values.Contains(value.Value, StringComparer.Ordinal))
-                    {
-                        return CopBool.True;
-                    }
-                }
-                return CopBool.False;
-            }
-
-            throw new CopEvaluationException("containsAny() requires a string or a collection of strings");
-        });
+        ffi.RegisterAsync("containsAny", (args, env, cancellationToken) => ContainsCandidatesAsync("containsAny", args, requireAll: false, cancellationToken));
+        ffi.RegisterAsync("containsAll", (args, env, cancellationToken) => ContainsCandidatesAsync("containsAll", args, requireAll: true, cancellationToken));
 
         ffi.RegisterAsync("equals", async (args, env, cancellationToken) =>
         {
@@ -905,6 +861,57 @@ public static class StandardLibrary
 
             return new CopInt((await args[0].DisplayAsync(cancellationToken: cancellationToken)).Length);
         });
+    }
+
+    /// <summary>
+    /// Implements <c>containsAny</c> / <c>containsAll</c>. For a string subject the candidates are
+    /// case-insensitive substrings; for a collection subject they are exact member values.
+    /// </summary>
+    private static async ValueTask<CopValue> ContainsCandidatesAsync(string name, IReadOnlyList<CopValue> args, bool requireAll, CancellationToken cancellationToken)
+    {
+        if (args.Count != 2)
+        {
+            throw new CopEvaluationException($"{name}() requires a value and a collection of strings");
+        }
+
+        CopValue subject = await Evaluator.ForceValueAsync(args[0], cancellationToken);
+        CopValue candidates = await Evaluator.ForceValueAsync(args[1], cancellationToken);
+        if (candidates is not (CopList or CopLazyCollection or CopQueryable))
+        {
+            throw new CopEvaluationException($"{name}() requires a collection of strings as its second argument");
+        }
+
+        List<string> values = [];
+        await foreach (CopValue candidate in CoerceToEnumerableAsync(candidates, cancellationToken))
+        {
+            if (await Evaluator.ForceValueAsync(candidate, cancellationToken) is not CopString value)
+            {
+                throw new CopEvaluationException($"{name}() requires a collection of strings as its second argument");
+            }
+            values.Add(value.Value);
+        }
+
+        if (subject is CopString text)
+        {
+            Func<string, bool> isSubstring = value => text.Value.Contains(value, StringComparison.OrdinalIgnoreCase);
+            return CopBool.Of(requireAll ? values.All(isSubstring) : values.Any(isSubstring));
+        }
+
+        if (subject is CopList or CopLazyCollection or CopQueryable)
+        {
+            HashSet<string> members = new HashSet<string>(StringComparer.Ordinal);
+            await foreach (CopValue item in CoerceToEnumerableAsync(subject, cancellationToken))
+            {
+                if (await Evaluator.ForceValueAsync(item, cancellationToken) is not CopString value)
+                {
+                    throw new CopEvaluationException($"{name}() requires a string or a collection of strings");
+                }
+                members.Add(value.Value);
+            }
+            return CopBool.Of(requireAll ? values.All(members.Contains) : values.Any(members.Contains));
+        }
+
+        throw new CopEvaluationException($"{name}() requires a string or a collection of strings");
     }
 
     private static void RegisterFlagPredicates(ForeignFunctionRegistry ffi)

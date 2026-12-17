@@ -36,11 +36,12 @@ predicate qualityIsProductionType(Type) =>
     Type.File != nic && !qualityIsNonProductionFile(Type.File)
 
 predicate qualityIsProductionStatement(Statement) =>
-    !qualityIsNonProductionFile(Statement.File) &&
+    Statement.File != nic && !qualityIsNonProductionFile(Statement.File) &&
     (Statement.Method == nic || !qualityIsTestMethod(Statement.Method))
 
 predicate qualityIsTestStatement(Statement) =>
-    (Statement.Method != nic && qualityIsTestMethod(Statement.Method)) || qualityIsTestFile(Statement.File)
+    (Statement.Method != nic && qualityIsTestMethod(Statement.Method)) ||
+    (Statement.File != nic && qualityIsTestFile(Statement.File))
 
 predicate qualityIsTestScopeMethod(Method) =>
     qualityIsTestMethod(Method) || (Method.File != nic && qualityIsTestFile(Method.File))
@@ -193,10 +194,10 @@ predicate qualityIsMockOfSubject(Statement) =>
 
 predicate qualityIsSubjectClassLiteral(CodeExpression, file: File) =>
     CodeExpression.Kind == memberAccess && CodeExpression.Name == 'class' && CodeExpression.Target != nic &&
-    qualityIsSubjectOfTest(file, CodeExpression.Target.Name)
+    CodeExpression.Target.Name != nic && qualityIsSubjectOfTest(file, CodeExpression.Target.Name)
 
 predicate qualityNamesSubject(CodeExpression, file: File) =>
-    CodeExpression.Kind == identifier && qualityIsSubjectOfTest(file, CodeExpression.Name)
+    CodeExpression.Kind == identifier && CodeExpression.Name != nic && qualityIsSubjectOfTest(file, CodeExpression.Name)
 
 predicate qualityIsRelativeTestModule(CodeExpression, file: File) =>
     CodeExpression.StringValue != nic && CodeExpression.StringValue:startsWith('./') &&
@@ -205,7 +206,7 @@ predicate qualityIsRelativeTestModule(CodeExpression, file: File) =>
 predicate qualityMocksSubject(Statement) =>
     (Statement.Kind == declaration && qualityIsMockOfSubject(Statement)) ||
     (Statement.Kind == call && Statement.MemberName == 'mock' && Statement.TypeName:in(['Mockito', nic]) &&
-        Statement.ArgumentExpressions.Count > 0 &&
+        Statement.ArgumentExpressions.Count > 0 && Statement.File != nic &&
         qualityIsSubjectClassLiteral(Statement.ArgumentExpressions[0], Statement.File)) ||
     (Statement.Kind == call && Statement.File.Language == python &&
         Statement.MemberName:in(['Mock', 'MagicMock', 'NonCallableMock', 'create_autospec']) &&
@@ -215,7 +216,7 @@ predicate qualityMocksSubject(Statement) =>
             (Statement.MemberName == 'create_autospec' && e.Kind == identifier &&
                 qualityIsSubjectOfTest(Statement.File, e.Name)))) ||
     (Statement.Kind == call && Statement.TypeName == 'jest' && Statement.MemberName == 'mock' &&
-        Statement.ArgumentExpressions.Count > 0 &&
+        Statement.ArgumentExpressions.Count > 0 && Statement.File != nic &&
         qualityIsRelativeTestModule(Statement.ArgumentExpressions[0], Statement.File))
 
 # ---------------------------------------------------------------------------------------------

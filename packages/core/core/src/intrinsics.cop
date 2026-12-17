@@ -194,3 +194,7 @@ export predicate contains(value: string, search: string) => intrinsic
 ## Returns true if any value is a case-insensitive substring of the string.
 ## Example: 'RegexCache':containsAny(['regex', 'filter'])
 export predicate containsAny(value: string, values: [string]) => intrinsic
+
+## Returns true if every value is a case-insensitive substring of the string.
+## Example: 'RegexCache':containsAll(['regex', 'cache'])
+export predicate containsAll(value: string, values: [string]) => intrinsic

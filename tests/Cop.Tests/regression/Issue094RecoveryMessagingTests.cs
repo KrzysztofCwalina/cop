@@ -31,7 +31,7 @@ public partial class ToolchainCliIntegrationTests
         else
         {
             Assert.That(result.StandardError.Trim().Split('\n'), Has.Length.EqualTo(1));
-            AssertExecutionSummary(result.StandardError, 2, 2);
+            AssertExecutionSummary(result.StandardError, 1, 2);
         }
     }
 

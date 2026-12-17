@@ -18,8 +18,9 @@ using Cop.Lang.Ast;
 /// </summary>
 public sealed partial class TypeChecker
 {
-    /// <summary>An inferred type: a type name plus whether it is a collection. Null = unknown.</summary>
-    private sealed record IT(string Name, bool IsCollection);
+    /// <summary>An inferred type: a type name, whether it is a collection, and whether the value
+    /// may be missing (an optional `T?` field or parameter). Null = unknown.</summary>
+    private sealed record IT(string Name, bool IsCollection, bool IsOptional = false);
 
     /// <summary>A callable signature (one overload).</summary>
     private sealed record Sig(string Name, IReadOnlyList<TypeRef?> Params, bool LastIsVariadic, TypeRef? Return, bool IsPredicate,
@@ -51,6 +52,9 @@ public sealed partial class TypeChecker
     // Top-level `let` bindings visible across the whole program (one cop-checks/ folder).
     private readonly Dictionary<string, IT?> _topLevelLets = new(StringComparer.Ordinal);
 
+    // Value paths (e.g. `item.File.Namespace`) proven present by an enclosing `!= nic` check.
+    private readonly HashSet<string> _presentPaths = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Type-checks <paramref name="filesToCheck"/>, using every module in
     /// <paramref name="allModules"/> (local + imported) to build the type/function model.
@@ -68,7 +72,6 @@ public sealed partial class TypeChecker
     {
         TypeChecker checker = new TypeChecker();
         List<(ModuleNode Module, string FilePath, string Source)> files = filesToCheck.ToList();
-        checker.BuildModel(allModules, files.Select(f => f.Module));
         if (packageModules is not null)
         {
             foreach ((string package, List<ModuleNode> modules) in packageModules)
@@ -83,6 +86,9 @@ public sealed partial class TypeChecker
                 }
             }
         }
+
+        // Qualified signatures are indexed first so top-level lets like `csharp.parse()` get a type.
+        checker.BuildModel(allModules, files.Select(f => f.Module));
 
         foreach ((ModuleNode? module, string? filePath, string? source) in files)
         {
@@ -149,7 +155,7 @@ public sealed partial class TypeChecker
                     Dictionary<string, TypeRef> props = _props.TryGetValue(td.Name, out Dictionary<string, TypeRef>? p) ? p : (_props[td.Name] = new(StringComparer.Ordinal));
                     foreach (PropertyDecl pd in td.Properties)
                     {
-                        props[pd.Name] = pd.Type;
+                        props[pd.Name] = pd.IsOptional ? pd.Type with { IsOptional = true } : pd.Type;
                     }
 
                     break;
@@ -217,9 +223,13 @@ public sealed partial class TypeChecker
                 if (fn.Guard is not null)
                 {
                     WalkExpr(fn.Guard);
+                    WithPresent(fn.Guard, true, () => CheckBody(fn.Body));
+                }
+                else
+                {
+                    CheckBody(fn.Body);
                 }
 
-                CheckBody(fn.Body);
                 break;
             case LetDecl ld:
                 WalkExpr(ld.Value);
@@ -269,20 +279,35 @@ public sealed partial class TypeChecker
         switch (expr)
         {
             case null: return;
+            case BinaryExpr { Op: BinaryOp.And } and:
+                WalkExpr(and.Left);
+                WithPresent(and.Left, true, () => WalkExpr(and.Right));
+                break;
+            case BinaryExpr { Op: BinaryOp.Or } or:
+                WalkExpr(or.Left);
+                WithPresent(or.Left, false, () => WalkExpr(or.Right));
+                break;
             case BinaryExpr be: WalkExpr(be.Left); WalkExpr(be.Right); break;
             case UnaryExpr ue: WalkExpr(ue.Operand); break;
             case CallExpr ce:
                 WalkExpr(ce.Callee);
-                foreach (Expression a in ce.Args)
+                WithItemOf(ce.Callee, () =>
                 {
-                    WalkExpr(a);
-                }
+                    foreach (Expression a in ce.Args)
+                    {
+                        WalkExpr(a);
+                    }
+                });
 
                 CheckDirectCall(ce);
                 break;
             case MemberExpr me: WalkExpr(me.Object); break;
             case IndexExpr ie: WalkExpr(ie.Object); WalkExpr(ie.Index); break;
-            case ConditionalExpr c: WalkExpr(c.Condition); WalkExpr(c.Then); WalkExpr(c.Else); break;
+            case ConditionalExpr c:
+                WalkExpr(c.Condition);
+                WithPresent(c.Condition, true, () => WalkExpr(c.Then));
+                WithPresent(c.Condition, false, () => WalkExpr(c.Else));
+                break;
             case MatchExpr m: WalkExpr(m.Discriminant); foreach (MatchArm arm in m.Arms) { WalkExpr(arm.Body); } break;
             case ListExpr l: foreach (Expression el in l.Elements) { WalkExpr(el); } break;
             case ObjectExpr o: foreach (FieldInit f in o.Fields) { WalkExpr(f.Value); } break;
@@ -308,6 +333,103 @@ public sealed partial class TypeChecker
                 }
 
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="walk"/> with every value path that <paramref name="condition"/> proves
+    /// present (when it evaluates to <paramref name="whenTrue"/>) treated as non-missing.
+    /// </summary>
+    private void WithPresent(Expression condition, bool whenTrue, Action walk)
+    {
+        List<string> paths = [];
+        CollectPresentPaths(condition, whenTrue, paths);
+        List<string> added = paths.Where(_presentPaths.Add).ToList();
+        try
+        {
+            walk();
+        }
+        finally
+        {
+            foreach (string path in added)
+            {
+                _presentPaths.Remove(path);
+            }
+        }
+    }
+
+    private static void CollectPresentPaths(Expression condition, bool whenTrue, List<string> paths)
+    {
+        switch (condition)
+        {
+            case BinaryExpr { Op: BinaryOp.And } both when whenTrue:
+                CollectPresentPaths(both.Left, true, paths);
+                CollectPresentPaths(both.Right, true, paths);
+                break;
+            case BinaryExpr { Op: BinaryOp.Or } either when !whenTrue:
+                CollectPresentPaths(either.Left, false, paths);
+                CollectPresentPaths(either.Right, false, paths);
+                break;
+            case BinaryExpr { Op: BinaryOp.NotEqual or BinaryOp.Equal } cmp
+                when (cmp.Op == BinaryOp.NotEqual) == whenTrue:
+                Expression? checkedValue = IsNic(cmp.Right) ? cmp.Left : IsNic(cmp.Left) ? cmp.Right : null;
+                for (string? path = checkedValue is null ? null : PathOf(checkedValue);
+                    path is not null;
+                    path = path.LastIndexOf('.') is int dot and > 0 ? path[..dot] : null)
+                {
+                    paths.Add(path);
+                }
+
+                break;
+            case UnaryExpr { Op: UnaryOp.Not } not:
+                CollectPresentPaths(not.Operand, !whenTrue, paths);
+                break;
+        }
+    }
+
+    private static bool IsNic(Expression expression) => expression is LiteralExpr { Value: null };
+
+    private static string? PathOf(Expression expression) => expression switch
+    {
+        IdentifierExpr id => id.Name,
+        MemberExpr member when PathOf(member.Object) is string parent => $"{parent}.{member.Member}",
+        _ => null
+    };
+
+    private IT? MarkPresent(Expression expression, IT? type) =>
+        type is { IsOptional: true } && PathOf(expression) is string path && _presentPaths.Contains(path)
+            ? type with { IsOptional = false }
+            : type;
+
+    /// <summary>
+    /// Runs <paramref name="walk"/> with the implicit <c>item</c> bound to the element type when
+    /// <paramref name="callee"/> is a method on a collection (e.g. <c>files.Where(...)</c>).
+    /// </summary>
+    private void WithItemOf(Expression callee, Action walk)
+    {
+        IT? collection = callee is MemberExpr method ? InferExpr(method.Object) : null;
+        if (collection is not { IsCollection: true })
+        {
+            walk();
+            return;
+        }
+
+        bool hadItem = _locals.TryGetValue("item", out IT? previous);
+        _locals["item"] = ElementType(collection);
+        try
+        {
+            walk();
+        }
+        finally
+        {
+            if (hadItem)
+            {
+                _locals["item"] = previous;
+            }
+            else
+            {
+                _locals.Remove("item");
+            }
         }
     }
 
@@ -486,6 +608,15 @@ public sealed partial class TypeChecker
             return true;                                        // callable / opaque
         }
 
+        // A value that may be missing (an optional `T?` field) fails at runtime when passed to a
+        // parameter that does not accept a missing value.
+        if (actual.IsOptional && !expected.IsOptional)
+        {
+            string parameterType = expected.IsCollection ? $"[{exp}]" : exp;
+            why = $" (the value may be missing; declare the parameter as '{parameterType}?' or check it with '!= nic' first)";
+            return false;
+        }
+
         // Collection expectations: a collection arg is fine; a scalar arg we skip (cop may wrap).
         if (expected.IsCollection)
         {
@@ -624,7 +755,7 @@ public sealed partial class TypeChecker
             case IdentifierExpr id:
                 if (_locals.TryGetValue(id.Name, out IT? lt))
                 {
-                    return lt;
+                    return MarkPresent(id, lt);
                 }
 
                 if (_topLevelLets.TryGetValue(id.Name, out IT? tl))
@@ -663,7 +794,9 @@ public sealed partial class TypeChecker
             case ConditionalExpr c:
                 IT? t = InferExpr(c.Then);
                 IT? e = InferExpr(c.Else);
-                return t is not null && e is not null && t == e ? t : null;
+                return t is not null && e is not null && t.Name == e.Name && t.IsCollection == e.IsCollection
+                    ? t with { IsOptional = t.IsOptional || e.IsOptional }
+                    : null;
 
             default: return null;
         }
@@ -680,14 +813,10 @@ public sealed partial class TypeChecker
         IT? r = InferExpr(right);
         if (l is not null && r is not null)
         {
-            if (l == r)
+            // `name + 'Async'` yields a value even when one side may be missing.
+            if (l.IsCollection == r.IsCollection && string.Equals(l.Name, r.Name, StringComparison.Ordinal))
             {
-                return l;
-            }
-
-            if (l.IsCollection && r.IsCollection && string.Equals(l.Name, r.Name, StringComparison.Ordinal))
-            {
-                return l;
+                return l with { IsOptional = l.IsOptional && r.IsOptional };
             }
         }
         if (l is { IsCollection: true })
@@ -722,7 +851,7 @@ public sealed partial class TypeChecker
             return projected is null ? null : new IT(projected.Name, true);
         }
         TypeRef? pt = LookupProperty(obj.Name, me.Member);
-        return pt is null ? null : ToIT(pt);
+        return pt is null ? null : MarkPresent(me, ToIT(pt) with { IsOptional = pt.IsOptional || obj.IsOptional });
     }
 
     private TypeRef? LookupProperty(string typeName, string member) => FindDeclaredProperty(typeName, member)?.Type;
@@ -765,6 +894,14 @@ public sealed partial class TypeChecker
             return collection;
         }
 
+        if (call.Callee is MemberExpr { Object: IdentifierExpr pkg } qualified
+            && !_locals.ContainsKey(pkg.Name) && !_topLevelLets.ContainsKey(pkg.Name)
+            && _qualifiedFuncs.TryGetValue($"{pkg.Name}.{qualified.Member}", out List<Sig>? qs)
+            && CommonReturnType(qs) is { } qrt && !GenericInference.IsTypeVariable(qrt.Name))
+        {
+            return ToIT(qrt);
+        }
+
         if (call.Callee is not IdentifierExpr id)
         {
             return null;
@@ -777,6 +914,15 @@ public sealed partial class TypeChecker
     /// <summary>Return type of a function when it has exactly one (unambiguous) overload.</summary>
     private TypeRef? GetReturnType(string name) =>
         _funcs.TryGetValue(name, out List<Sig>? s) && s.Count == 1 ? s[0].Return : null;
+
+    /// <summary>The return type shared by every overload (e.g. <c>parse()</c> and <c>parse(path)</c>), or null.</summary>
+    private static TypeRef? CommonReturnType(List<Sig> overloads)
+    {
+        TypeRef? first = overloads.Count > 0 ? overloads[0].Return : null;
+        return first is not null && overloads.All(o => o.Return is { } r
+            && string.Equals(r.Name, first.Name, StringComparison.Ordinal)
+            && r.IsCollection == first.IsCollection && r.IsOptional == first.IsOptional) ? first : null;
+    }
 
     private IT? InferFilter(FilterExpr filter)
     {
@@ -848,17 +994,17 @@ public sealed partial class TypeChecker
 
     // ── Helpers ─────────────────────────────────────────────────────────────
 
-    private static IT ToIT(TypeRef t) => new(t.Name, t.IsCollection);
+    private static IT ToIT(TypeRef t) => new(t.Name, t.IsCollection, t.IsOptional);
 
     private static bool IsBooleanOp(BinaryOp op) => op is
         BinaryOp.Equal or BinaryOp.NotEqual or BinaryOp.LessThan or BinaryOp.LessOrEqual or
         BinaryOp.GreaterThan or BinaryOp.GreaterOrEqual or BinaryOp.And or BinaryOp.Or;
 
     private string Describe(IT? t) =>
-        t is null ? "an unknown value" : t.IsCollection ? $"a collection of {t.Name}" : t.Name;
+        t is null ? "an unknown value" : (t.IsCollection ? $"a collection of {t.Name}" : t.Name) + (t.IsOptional ? "?" : "");
 
     private string Describe(TypeRef? t) =>
-        t is null ? "any" : t.IsCollection ? $"a collection of {t.Name}" : t.Name;
+        t is null ? "any" : (t.IsCollection ? $"a collection of {t.Name}" : t.Name) + (t.IsOptional ? "?" : "");
 
     private void Report(string message, int line)
     {

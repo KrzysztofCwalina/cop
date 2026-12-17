@@ -57,11 +57,15 @@ public static class TypeValidator
             {
                 throw new CopEvaluationException(
                     $"'{decl.Name}' parameter '{param.Name}' expects {FormatTypeRef(param.Type)}, " +
-                    $"got {GetActualTypeName(arg)}",
+                    $"got {GetActualTypeName(arg)}{MissingValueHint(arg, param.Type)}",
                     decl.Line);
             }
         }
     }
+
+    private static string MissingValueHint(CopValue arg, TypeRef type) => arg is CopNull
+        ? $" (a missing value; declare the parameter as '{FormatTypeRef(type)}?' to accept it, or check the value with '!= nic' before passing it)"
+        : "";
 
     /// <summary>
     /// Validates arguments for a generic function using inferred type bindings.
@@ -165,6 +169,11 @@ public static class TypeValidator
     /// </summary>
     public static bool IsCompatible(CopValue value, TypeRef typeRef, TypeRegistry? registry = null)
     {
+        if (typeRef.IsOptional && value is CopNull)
+        {
+            return true;
+        }
+
         // Type variables are always compatible (validated through inference)
         if (GenericInference.IsTypeVariable(typeRef.Name))
         {

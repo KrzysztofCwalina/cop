@@ -32,9 +32,7 @@ public partial class ToolchainCliIntegrationTests
         Assert.That(result.StandardError.Trim().Split('\n'), Has.Length.EqualTo(1),
             "A locally resolvable import must not trigger network restore.");
         AssertExecutionSummary(result.StandardError, 0, 2);
-        var instructions = Path.Combine(_root, ".github", "instructions", name + ".instructions.md");
-        Assert.That(File.Exists(instructions), Is.True, "Declared feeds must also supply package instructions.");
-        Assert.That(File.ReadAllText(instructions).Replace("\r\n", "\n"),
-            Is.EqualTo("---\napplyTo: '**/*.fixture'\n---\n\n# Local feed guide\n"));
+        Assert.That(Directory.Exists(Path.Combine(_root, ".github", "instructions")), Is.False,
+            "cop run must not write package instructions; only cop init places them.");
     }
 }

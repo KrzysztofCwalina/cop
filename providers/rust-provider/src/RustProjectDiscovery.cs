@@ -675,7 +675,7 @@ public static class RustProjectDiscovery
             foreach (string child in Directory.EnumerateDirectories(directory).Order(StringComparer.Ordinal))
             {
                 string name = System.IO.Path.GetFileName(child);
-                if (name is "target" or ".git" || excluded?.Contains(name) == true
+                if (name is "target" or ".git" || PathExclusions.IsExcludedDirectory(excluded, child)
                     || File.GetAttributes(child).HasFlag(FileAttributes.ReparsePoint))
                 {
                     continue;
