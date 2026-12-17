@@ -1,6 +1,7 @@
 // Discovers C# projects and their declared dependencies.
 
 using System.Xml.Linq;
+using Cop.Core;
 using Cop.Providers.SourceModel;
 using Cop.Providers.SourceParsers;
 
@@ -237,8 +238,7 @@ public static class CSharpProjectDiscovery
                     continue;
                 }
 
-                string dirName = Path.GetFileName(subDir);
-                if (excluded is not null && excluded.Contains(dirName))
+                if (PathExclusions.IsExcludedDirectory(excluded, subDir))
                 {
                     continue;
                 }

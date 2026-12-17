@@ -15,8 +15,20 @@ static class VscodeCommand
     const string AssetName = "cop-vscode.zip";
 
     /// <summary>Downloads and installs the latest Visual Studio Code extension.</summary>
-    public static async Task<int> ExecuteAsync()
+    public static async Task<int> ExecuteAsync(string[]? args = null)
     {
+        args ??= [];
+        bool stable = args.Contains("--stable");
+        bool insiders = args.Contains("--insiders");
+        string? unknown = args.FirstOrDefault(arg => arg is not ("--stable" or "--insiders"));
+        if (unknown is not null)
+        {
+            Console.Error.WriteLine($"Error: Unknown option '{unknown}'. Usage: cop vscode [--stable] [--insiders]");
+            return 1;
+        }
+
+        List<string> extensionsDirs = ResolveExtensionDirectories(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), stable, insiders);
         Console.WriteLine("Installing VS Code extension...");
 
         using HttpClient http = new HttpClient();
@@ -94,30 +106,68 @@ static class VscodeCommand
             }
         }
 
-        // Install to ~/.vscode/extensions/cop.cop-language-<version>
-        string extensionsDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".vscode", "extensions");
-        string targetDir = Path.Combine(extensionsDir, $"cop.cop-language-{version}");
-
-        // Clean previous installation
-        if (Directory.Exists(targetDir))
+        foreach (string extensionsDir in extensionsDirs)
         {
-            Directory.Delete(targetDir, recursive: true);
+            string targetDir = Path.Combine(extensionsDir, $"cop.cop-language-{version}");
+            if (Directory.Exists(targetDir))
+            {
+                Directory.Delete(targetDir, recursive: true);
+            }
+
+            Directory.CreateDirectory(targetDir);
+            using (MemoryStream zipStream = new MemoryStream(zipBytes))
+            using (ZipArchive archive = new ZipArchive(zipStream, ZipArchiveMode.Read))
+            {
+                archive.ExtractToDirectory(targetDir);
+            }
+
+            Console.WriteLine($"Installed cop VS Code extension v{version}");
+            Console.WriteLine($"  -> {targetDir}");
         }
 
-        Directory.CreateDirectory(targetDir);
-
-        // Extract
-        using (MemoryStream zipStream = new MemoryStream(zipBytes))
-        using (ZipArchive archive = new ZipArchive(zipStream, ZipArchiveMode.Read))
-        {
-            archive.ExtractToDirectory(targetDir);
-        }
-
-        Console.WriteLine($"Installed cop VS Code extension v{version}");
-        Console.WriteLine($"  -> {targetDir}");
-        Console.WriteLine("Restart VS Code to activate syntax highlighting for .cop files.");
+        Console.WriteLine("Restart VS Code (or VS Code Insiders) to activate syntax highlighting for .cop files.");
         return 0;
+    }
+
+    /// <summary>
+    /// Chooses extension folders: the editions requested with --stable/--insiders, otherwise every
+    /// installed edition (~/.vscode and ~/.vscode-insiders), falling back to stable VS Code.
+    /// </summary>
+    internal static List<string> ResolveExtensionDirectories(string home, bool stable, bool insiders)
+    {
+        string stableDir = Path.Combine(home, ".vscode", "extensions");
+        string insidersDir = Path.Combine(home, ".vscode-insiders", "extensions");
+        List<string> result = [];
+        if (stable || insiders)
+        {
+            if (stable)
+            {
+                result.Add(stableDir);
+            }
+
+            if (insiders)
+            {
+                result.Add(insidersDir);
+            }
+
+            return result;
+        }
+
+        if (Directory.Exists(Path.Combine(home, ".vscode")))
+        {
+            result.Add(stableDir);
+        }
+
+        if (Directory.Exists(Path.Combine(home, ".vscode-insiders")))
+        {
+            result.Add(insidersDir);
+        }
+
+        if (result.Count == 0)
+        {
+            result.Add(stableDir);
+        }
+
+        return result;
     }
 }

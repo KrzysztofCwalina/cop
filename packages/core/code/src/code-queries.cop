@@ -1,8 +1,8 @@
 # Queries over parsed facts; callers choose scope, policy, and diagnostics.
 
-## Matches exact entries in File.Usings, not resolved symbol dependencies.
-export predicate importsAny(File, names: [string]) =>
-    names:any((name) => File.Usings:contains(name))
+## Matches exact entries in File.Usings, not resolved symbol dependencies. A missing file imports nothing.
+export predicate importsAny(File?, names: [string]) =>
+    File != nic && names:any((name) => File.Usings:contains(name))
 
 ## Matches parsed project-reference names supplied by the caller.
 export predicate referencesAny(Project, names: [string]) =>

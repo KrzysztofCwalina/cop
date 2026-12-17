@@ -72,8 +72,8 @@ for workspace policy. Check `HasLockfile` before counting `LockedPackages` with
 `IsDirect == false` as transitive-only dependencies.
 
 These are structural facts and do not require the optional Rust frontend. If a rule
-needs semantic bindings, install the matching `cop-rust-<rid>.zip` and place its
-`Cop.RustFrontend.Bundle.zip` beside the Cop executable. Treat syntax-only warnings as
+needs semantic bindings, run `cop update --rust` to install the matching optional Rust
+frontend bundle beside the Cop executable. Treat syntax-only warnings as
 missing semantic coverage; do not infer semantic facts from source text.
 
 ## The Codebase Model
@@ -246,6 +246,10 @@ let layering-violations = codebase.Projects:isRuntimeReferencingProvider
 - Member access binds to the filter result: `codebase.Types:isPublic.Count`
 - Combine violations: `list-a + list-b`
 - Violation levels: `:toError('...')`, `:toWarning('...')`, `:toInfo('...')`
+- Violations work on files and folders too: `files.files():toError('...')` and `codebase.Files:toError('...')` report at the file (line 0); no need to wrap files as folders or report on line 1
+- Membership: `list:containsAll(['a', 'b'])` is true only when every value is present (for strings, every value is a case-insensitive substring)
+- Optional values: a field typed `Note?` may be missing (`nic`). Guard it (`item.Note != nic && isTodo(item.Note)`) or declare the parameter optional (`predicate isTodo(Note?) => Note != nic && ...`); `cop verify` reports unguarded uses
+- `files()`, `folders()`, and every `parse()` skip Git-ignored paths (e.g. `target/`), so rules need no allowlist entries for them
 - Comments: `#` (no multi-line comments)
 - Predicates are camelCase, types are PascalCase, commands are UPPERCASE
 

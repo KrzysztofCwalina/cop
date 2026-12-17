@@ -1,5 +1,6 @@
 // Discovers Go module dependencies and enclosing workspace context.
 
+using Cop.Core;
 using Cop.Providers.SourceModel;
 
 namespace Cop.Providers;
@@ -263,7 +264,7 @@ public static class GoProjectDiscovery
             foreach (string subDir in Directory.GetDirectories(dir))
             {
                 string dirName = Path.GetFileName(subDir);
-                if (excluded is not null && excluded.Contains(dirName))
+                if (PathExclusions.IsExcludedDirectory(excluded, subDir))
                 {
                     continue;
                 }

@@ -1693,8 +1693,13 @@ public class CopParser
                 }
             }
 
-            // Standard "name : Type"
+            // Standard "name : Type" or "name : Type?" (accepts a missing value)
             TypeRef type = ParseTypeRef();
+            if (Match(TokenKind.QuestionMark))
+            {
+                type = type with { IsOptional = true };
+            }
+
             return new Parameter(first, type, line);
         }
 
@@ -1704,7 +1709,8 @@ public class CopParser
         // distinct signatures rather than collapsing to "one untyped parameter".
         if (char.IsUpper(first[0]) || IsPrimitiveTypeName(first))
         {
-            return new Parameter(first, new TypeRef(first, false, line), line);
+            bool isOptional = Match(TokenKind.QuestionMark);
+            return new Parameter(first, new TypeRef(first, false, line, IsOptional: isOptional), line);
         }
 
         // Otherwise it's an untyped parameter name

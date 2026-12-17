@@ -529,6 +529,27 @@ double(3) + 1             # → 7
 Types.Select(isLarge)     # → list of booleans
 ```
 
+#### Missing Values and Optional Parameters
+
+Optional properties (declared `Name : string?`) may be `nic`. A parameter typed `string`
+rejects a missing value, so `cop verify` reports passing an optional value to it. Either check
+the value first or declare the parameter optional with `?`:
+
+```cop
+type Entry = { Name : string, Note : string? }
+
+predicate isTodo(text : string) => text:startsWith('TODO')
+predicate isTodoOrMissing(text : string?) => text == nic || text:startsWith('TODO')
+
+let entries = [{ Name : 'a', Note : 'TODO later' }, { Name : 'b' }]
+let todos = entries.Where(item.Note != nic && isTodo(item.Note))
+let open = entries.Where(isTodoOrMissing(item.Note))
+command MAIN = foreach todos + open => '{item.Name}'
+```
+
+`cop verify` accepts a guard written as `X != nic && ...`, `X == nic || ...`, or
+`X != nic ? ... : ...`, and an explicit `?` parameter type.
+
 #### Function Type Annotations
 
 Parameters that accept callable values (predicates, projections, accumulators) use function type syntax to express their full signature:
@@ -781,6 +802,7 @@ Name:equals('Program')             # case-insensitive equality
 Name:notEquals('Object')              # case-insensitive inequality
 Name:sameAs('configure_await')     # convention-insensitive (matches ConfigureAwait, configureAwait, etc.)
 Name:containsAny(['Get' 'Set'])        # any item in list is a substring
+Name:containsAll(['Get' 'Async'])      # every item in list is a substring
 Name:in(allowedNames)          # value is a member of the list
 ```
 
@@ -792,6 +814,7 @@ Name:in(allowedNames)          # value is a member of the list
 | `endsWith(v)` | Ends with |
 | `contains(v)` | Contains substring |
 | `containsAny(list)` | Any item in list is a substring |
+| `containsAll(list)` | Every item in list is a substring |
 | `matches(v)` | Matches regex (case-sensitive) |
 | `sameAs(v)` | Convention-insensitive equality (ignores PascalCase/snake_case/camelCase) |
 | `in(list)` | Value is a member of the list |
@@ -864,6 +887,8 @@ Items:any(isPublic)          # true if any item matches (shorthand)
 Items:none(isObsolete)       # true if no items match
 Items:all(isPublic)          # true if all items match
 Items:contains('value')      # true if list contains value
+Items:containsAny(['a', 'b']) # true if list contains at least one of the values
+Items:containsAll(['a', 'b']) # true if list contains every one of the values
 Items:empty                  # true if list has no items
 ```
 

@@ -181,6 +181,7 @@ public partial class ToolchainCliIntegrationTests
     {
         var target = Path.Combine(_root, "empty-target");
         Directory.CreateDirectory(target);
+        File.WriteAllText(Path.Combine(target, "notes.txt"), "Not C#.\n");
         var repository = new DirectoryInfo(Path.GetDirectoryName(_cli)!);
         while (!File.Exists(Path.Combine(repository.FullName, "cop.sln"))) repository = repository.Parent!;
         var feed = Path.Combine(repository.FullName, "packages").Replace("\\", "\\\\");
@@ -201,8 +202,8 @@ public partial class ToolchainCliIntegrationTests
         Assert.That(result.StandardOutput, Is.Empty);
         Assert.That(Directory.GetFiles(target, "*", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(target, path).Replace('\\', '/')),
-            Is.EquivalentTo(new[] { ".github/instructions/code.instructions.md", ".github/instructions/csharp-checks.instructions.md" }));
-        Assert.That(result.StandardError, Does.Contain($"2 input files processed, {checks} checks evaluated in "));
+            Is.EquivalentTo(new[] { "notes.txt" }), "cop run must not write instruction files into the checked folder");
+        Assert.That(result.StandardError, Does.Contain($"1 input file processed, {checks} checks evaluated in "));
     }
 
     [TestCase("MAIN", 65)]

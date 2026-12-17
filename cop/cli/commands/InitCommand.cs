@@ -148,6 +148,13 @@ public static class InitCommand
                 filesUpdated += GenerateCloudSetup(cwd);
             }
 
+            // Package instructions for checks imported by cop-checks/ (cop run no longer writes them).
+            string checksDir = Path.Combine(cwd, "cop-checks");
+            if (Directory.Exists(checksDir))
+            {
+                RunCommand.PlaceInstructionsForImports(checksDir, cwd, message => Console.WriteLine(message.Replace("[diag] ", "")));
+            }
+
             // GitHub Copilot CLI hook settings
             if (copilotHook)
             {

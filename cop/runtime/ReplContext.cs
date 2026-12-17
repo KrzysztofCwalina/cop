@@ -55,7 +55,7 @@ public class ReplContext : IAsyncDisposable
         ProviderPackages = providerPackages;
         TotalFileCount = modules.Count;
         QueryService = new ProviderQueryService(
-            rootPath, Engine.ExcludedDirectoryNames);
+            rootPath, Engine.ExclusionsFor(rootPath));
     }
 
     /// <summary>Releases external providers retained for interactive queries.</summary>

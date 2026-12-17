@@ -9,4 +9,7 @@ internal sealed class UpdateOptions
 
     /// <summary>Whether to install the running published executable without downloading.</summary>
     public bool IsLocal { get; init; }
+
+    /// <summary>Whether to install the optional Rust frontend bundle (cop-rust-&lt;rid&gt;.zip) beside cop.</summary>
+    public bool IsRustRequested { get; init; }
 }

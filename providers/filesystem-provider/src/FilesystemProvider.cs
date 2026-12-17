@@ -157,7 +157,7 @@ public class FilesystemProvider : DataProvider
         try
         {
             childDirs = Directory.GetDirectories(dir);
-            childFiles = Directory.GetFiles(dir);
+            childFiles = Directory.GetFiles(dir).Where(file => !PathExclusions.IsIgnoredFile(excludedDirs, file));
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
@@ -233,8 +233,7 @@ public class FilesystemProvider : DataProvider
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             subfolderCount++;
-            string dirName = Path.GetFileName(childDir);
-            if (excludedDirs is null || !excludedDirs.Contains(dirName))
+            if (!PathExclusions.IsExcludedDirectory(excludedDirs, childDir))
             {
                 includedDirs.Add(childDir);
             }

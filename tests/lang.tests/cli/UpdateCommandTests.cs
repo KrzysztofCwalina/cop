@@ -202,4 +202,42 @@ public class UpdateCommandTests
         Assert.That(UpdateCommand.IsUpToDate(new Version("2026.6.24.1"), null), Is.False, "unknown latest tag → install");
         Assert.That(UpdateCommand.IsUpToDate(new Version("2026.6.24.1"), "not-a-version"), Is.False, "unparseable tag → install");
     }
+
+    [Test]
+    public void RustAssetName_MatchesReleaseAssetNaming()
+        => Assert.That(UpdateCommand.RustAssetName("win-arm64"), Is.EqualTo("cop-rust-win-arm64.zip"));
+
+    [Test]
+    public void InstallRustBundle_PlacesFrontendBundleBesideCopAndReplacesOldOne()
+    {
+        var installDir = CopInstallation.DirectoryPath(_home);
+        Directory.CreateDirectory(installDir);
+        var target = Path.Combine(installDir, UpdateCommand.RustBundleFileName);
+        File.WriteAllText(target, "old bundle");
+
+        using var archiveBytes = new MemoryStream();
+        using (var archive = new System.IO.Compression.ZipArchive(archiveBytes, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var writer = new StreamWriter(archive.CreateEntry(UpdateCommand.RustBundleFileName).Open());
+            writer.Write("new bundle");
+        }
+
+        var installed = UpdateCommand.InstallRustBundle(archiveBytes.ToArray(), installDir);
+
+        Assert.That(installed, Is.EqualTo(target));
+        Assert.That(File.ReadAllText(target), Is.EqualTo("new bundle"));
+        Assert.That(Directory.GetFiles(installDir).Select(Path.GetFileName), Is.EqualTo(new[] { UpdateCommand.RustBundleFileName }));
+    }
+
+    [Test]
+    public void InstallRustBundle_RejectsArchiveWithoutBundle()
+    {
+        using var archiveBytes = new MemoryStream();
+        using (var archive = new System.IO.Compression.ZipArchive(archiveBytes, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            archive.CreateEntry("readme.txt");
+        }
+
+        Assert.Throws<InvalidDataException>(() => UpdateCommand.InstallRustBundle(archiveBytes.ToArray(), _home));
+    }
 }

@@ -20,10 +20,16 @@ static class UpdateCommand
     {
         if (options.IsLocal)
         {
+            if (options.IsRustRequested)
+            {
+                Console.Error.WriteLine("Error: --rust downloads the Rust frontend from the latest release and cannot be combined with --local.");
+                return 1;
+            }
+
             return InstallLocal();
         }
 
-        return await UpdateLatestAsync(options.IsForced);
+        return await UpdateLatestAsync(options.IsForced, options.IsRustRequested);
     }
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("SingleFile", "IL3000",
@@ -52,7 +58,7 @@ static class UpdateCommand
         }
     }
 
-    static async Task<int> UpdateLatestAsync(bool force)
+    static async Task<int> UpdateLatestAsync(bool force, bool rust)
     {
         string? rid = GetCurrentRid();
         if (rid == null)
@@ -102,6 +108,12 @@ static class UpdateCommand
             if (installed != 0)
             {
                 return installed;
+            }
+
+            if (rust)
+            {
+                string currentHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                return await InstallRustFrontendAsync(http, assets, rid, tagName, CopInstallation.DirectoryPath(currentHome), required: true);
             }
 
             Console.WriteLine("Use 'cop update --force' to reinstall.");
@@ -199,6 +211,13 @@ static class UpdateCommand
 
             Console.WriteLine("Packages are restored from the matching release into a version-specific cache.");
 
+            // An installed Rust frontend must match the provider protocol of the new release, so refresh it.
+            bool hasRustFrontend = File.Exists(Path.Combine(installDir, RustBundleFileName));
+            if (rust || hasRustFrontend)
+            {
+                return await InstallRustFrontendAsync(http, assets, rid, tagName, installDir, required: rust);
+            }
+
             return 0;
         }
         catch (UnauthorizedAccessException)
@@ -226,6 +245,75 @@ static class UpdateCommand
                     $"Warning: Could not remove update directory '{tempDir}': {ex.Message}");
             }
         }
+    }
+
+    internal const string RustBundleFileName = "Cop.RustFrontend.Bundle.zip";
+
+    /// <summary>Gets the release asset name of the optional Rust frontend for a runtime identifier.</summary>
+    internal static string RustAssetName(string rid) => $"cop-rust-{rid}.zip";
+
+    /// <summary>
+    /// Downloads cop-rust-&lt;rid&gt;.zip from the release and places its frontend bundle beside cop.
+    /// A missing asset is an error only when the user explicitly asked for the Rust frontend.
+    /// </summary>
+    static async Task<int> InstallRustFrontendAsync(HttpClient http, JsonElement assets, string rid, string? tagName,
+        string installDir, bool required)
+    {
+        string assetName = RustAssetName(rid);
+        string? url = null;
+        foreach (JsonElement asset in assets.EnumerateArray())
+        {
+            if (string.Equals(asset.GetProperty("name").GetString(), assetName, StringComparison.OrdinalIgnoreCase))
+            {
+                url = asset.GetProperty("browser_download_url").GetString();
+                break;
+            }
+        }
+
+        if (url is null)
+        {
+            string message = $"Release {tagName} has no Rust frontend for {rid} ({assetName}); Rust analysis stays syntax-only.";
+            if (required)
+            {
+                Console.Error.WriteLine($"Error: {message}");
+                return 1;
+            }
+
+            Console.Error.WriteLine($"Warning: {message}");
+            return 0;
+        }
+
+        Console.WriteLine($"Downloading Rust frontend ({assetName})...");
+        try
+        {
+            byte[] bytes = await http.GetByteArrayAsync(url);
+            string target = InstallRustBundle(bytes, installDir);
+            Console.WriteLine($"Rust frontend installed: {target}");
+            return 0;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException
+            or InvalidDataException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Error installing Rust frontend: {ex.Message}");
+            return 1;
+        }
+    }
+
+    /// <summary>Extracts the frontend bundle from a cop-rust-&lt;rid&gt;.zip archive into the install directory.</summary>
+    internal static string InstallRustBundle(byte[] releaseArchive, string installDir)
+    {
+        using MemoryStream stream = new MemoryStream(releaseArchive);
+        using ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        ZipArchiveEntry entry = archive.Entries.FirstOrDefault(e =>
+                string.Equals(e.FullName, RustBundleFileName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidDataException($"Archive does not contain {RustBundleFileName}.");
+
+        Directory.CreateDirectory(installDir);
+        string target = Path.Combine(installDir, RustBundleFileName);
+        string temp = target + ".tmp";
+        entry.ExtractToFile(temp, overwrite: true);
+        File.Move(temp, target, overwrite: true);
+        return target;
     }
 
     /// <summary>

@@ -126,19 +126,23 @@ internal static class CliHelp
             new[] { "cop init", "cop init --cloud", "cop init --claude" }),
 
         ["update"] = new(
-            "cop update [--force | --local]",
+            "cop update [--force | --local] [--rust]",
             "install cop into ~/.cop. skips the download when already up to date.",
             new[] {
                 ("--force, -f", "reinstall even when already on the latest release"),
                 ("--local", "install the running published executable without downloading"),
+                ("--rust", "also install the optional rust frontend bundle (semantic rust analysis)"),
             },
-            new[] { "cop update", "cop update --force", "cop update --local" }),
+            new[] { "cop update", "cop update --force", "cop update --local", "cop update --rust" }),
 
         ["vscode"] = new(
-            "cop vscode",
-            "install the cop vs code extension.",
-            Array.Empty<(string, string)>(),
-            new[] { "cop vscode" }),
+            "cop vscode [--stable] [--insiders]",
+            "install the cop vs code extension into every installed edition (stable and/or insiders).",
+            new[] {
+                ("--stable", "install only into vs code (~/.vscode/extensions)"),
+                ("--insiders", "install only into vs code insiders (~/.vscode-insiders/extensions)"),
+            },
+            new[] { "cop vscode", "cop vscode --insiders" }),
 
         ["repl"] = new(
             "cop repl",

@@ -231,7 +231,8 @@ public class CSharpProvider : DataProvider
         // Only retry if directory actually contains .cs files (not just other file types)
         if (filePaths.Count == 0 && Directory.Exists(rootPath))
         {
-            bool hasCsFiles = Directory.EnumerateFiles(rootPath, "*.cs", SearchOption.AllDirectories).Any();
+            bool hasCsFiles = Directory.EnumerateFiles(rootPath, "*.cs", SearchOption.AllDirectories)
+                .Any(file => !PathExclusions.IsIgnoredFile(excluded, file));
             if (hasCsFiles)
             {
                 int[] delays = [200, 1000, 3000];

@@ -540,6 +540,8 @@ Always creates `AGENTS.md` (the cross-agent standard, merged in-place and never 
 
 The instruction files contain a concise cop language overview, common patterns, pointers to `cop help language` and `cop help <package>`, and guidance for reporting issues back to the cop project.
 
+When `cop-checks/` exists, `cop init` also writes `.github/instructions/{package}.instructions.md` for every package it imports that ships agent guidance. This is the only time these files are written: running checks (`cop cop-checks/main.cop -t <folder>`) never writes into the checked folder.
+
 The optional hooks run `cop cop-checks/main.cop -t . -om` automatically after the agent finishes a turn (Claude's `Stop` event / Copilot CLI's `agentStop` event), surfacing any violations back to the agent. The Claude hook is non-blocking; the Copilot CLI hook emits the `{"decision":"block","reason":"..."}` response expected by Copilot CLI when checks fail. `-om` skips analysis when the git working tree is unmodified.
 
 > GitHub Copilot CLI loads hook files at startup, so restart any running CLI session after `cop init --ch` or `cop init --al`.
@@ -784,6 +786,14 @@ To install a downloaded or locally published executable without accessing GitHub
 .\cop.exe update --local
 ```
 
+To enable semantic Rust analysis, install the optional Rust frontend bundle
+(`cop-rust-<rid>.zip`) from the latest release beside the executable. Without it, Rust
+analysis is syntax-only. Once installed, later `cop update` runs refresh it automatically.
+
+```bash
+cop update --rust
+```
+
 Windows installation adds `~/.cop` to user PATH and removes old repository
 `install\win-x64` / `install\win-arm64` PATH entries and the legacy
 `~/.dotnet/tools/cop.exe`. Other .NET tools and their PATH entry are preserved.
@@ -866,10 +876,12 @@ Pass `--no-user-checks` to skip personal checks in `~/.cop/checks/` for a run.
 
 ## cop vscode
 
-Download and install the Cop VS Code extension (syntax highlighting and IntelliSense for `.cop` files). Downloads from the latest GitHub release and installs to `~/.vscode/extensions/`.
+Download and install the Cop VS Code extension (syntax highlighting and IntelliSense for `.cop` files). Downloads from the latest GitHub release and installs into every edition found in your home folder: VS Code (`~/.vscode/extensions/`) and VS Code Insiders (`~/.vscode-insiders/extensions/`). When neither folder exists it installs into VS Code.
 
 ```bash
-cop vscode
+cop vscode              # every installed edition
+cop vscode --insiders   # only VS Code Insiders
+cop vscode --stable     # only VS Code
 ```
 
 ## cop package

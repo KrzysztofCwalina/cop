@@ -141,9 +141,10 @@ A package may include an `instructions/` folder containing one or more Markdown 
 natural-language guidance (coding standards, design rules, API conventions, etc.) intended for AI
 coding agents.
 
-Whenever a package is restored — both by the explicit `cop package restore` command **and** by
-auto-restore (when you run `cop <file>.cop` or `cop run <package>`) — cop places that guidance
-into your repository at:
+Instructions are placed only by commands that deliberately set up a repository: `cop init`
+(for every package imported by `cop-checks/`) and the explicit `cop package restore`. Running a
+program (`cop <file>.cop`, `cop run <package>`), including its auto-restore, never writes into the
+target folder. Those commands place the guidance into your repository at:
 
 ```
 .github/instructions/{packageName}.instructions.md
@@ -288,8 +289,9 @@ After auto-restore on a fresh machine, `~/.cop/packages/<cop-version>/` contains
 #### Step 2f: Place Package Instructions
 
 For each imported package that ships an `instructions/` folder — whether just downloaded or
-already cached — cop writes its combined guidance to
-`<repo>/.github/instructions/{packageName}.instructions.md` so coding agents pick it up. See
+already cached — `cop init` and `cop package restore` write its combined guidance to
+`<repo>/.github/instructions/{packageName}.instructions.md` so coding agents pick it up. Ordinary
+runs skip this step and never modify the checked folder. See
 [Instructions for Coding Agents](#instructions-for-coding-agents). This step is idempotent —
 unchanged files are left as-is.
 

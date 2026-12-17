@@ -20,6 +20,31 @@ public class TypeCheckerTests
         return TypeChecker.Check([module], [(module, "test.cop", source)]);
     }
 
+    private const string OptionalFieldProgram = """
+        type Note = { Text : string }
+        type Item = { Note : Note? }
+        let items : [Item] = []
+        """;
+
+    [Test]
+    public void OptionalValuePassedToRequiredParameter_IsReported()
+    {
+        var diags = Check(OptionalFieldProgram + """
+
+            predicate isTodo(Note) => Note.Text == 'todo'
+            let todos = items.Where(isTodo(item.Note))
+            """);
+        Assert.That(diags, Has.Count.EqualTo(1));
+        Assert.That(diags[0].Message, Does.Contain("may be missing").And.Contain("'Note?'"));
+    }
+
+    [TestCase("predicate isTodo(Note) => Note.Text == 'todo'\nlet todos = items.Where(item.Note != nic && isTodo(item.Note))")]
+    [TestCase("predicate isTodo(Note?) => Note != nic && Note.Text == 'todo'\nlet todos = items.Where(isTodo(item.Note))")]
+    [TestCase("predicate isTodo(note : Note?) => note != nic && note.Text == 'todo'\nlet todos = items.Where(isTodo(item.Note))")]
+    [TestCase("predicate isTodo(Note) => Note.Text == 'todo'\nlet todos = items.Where(item.Note == nic ? false : isTodo(item.Note))")]
+    public void GuardedOrOptionalParameter_IsAccepted(string rule)
+        => Assert.That(Check(OptionalFieldProgram + "\n" + rule), Is.Empty);
+
     [Test]
     public void ArgumentTypeMismatch_IsReported()
     {

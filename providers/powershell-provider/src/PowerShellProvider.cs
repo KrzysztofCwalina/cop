@@ -118,8 +118,7 @@ public sealed class PowerShellProvider : DataProvider
                     continue;
                 }
 
-                string dirName = Path.GetFileName(subDir);
-                if (excluded is not null && excluded.Contains(dirName))
+                if (PathExclusions.IsExcludedDirectory(excluded, subDir))
                 {
                     continue;
                 }

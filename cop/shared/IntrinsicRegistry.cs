@@ -36,6 +36,7 @@ public static class IntrinsicRegistry
         Pred("endsWith", IntrinsicKind.StringPredicate, "(value) - suffix match", ["ew"], pushable: true),
         Pred("contains", IntrinsicKind.StringPredicate, "(value) - substring match", ["ct"], pushable: true),
         Pred("containsAny", IntrinsicKind.StringPredicate, "(list) - any list item is a substring", ["ca"]),
+        Pred("containsAll", IntrinsicKind.StringPredicate, "(list) - every list item is a substring"),
         Pred("matches", IntrinsicKind.StringPredicate, "(pattern) - regex match", ["rx"], pushable: true),
         Pred("sameAs", IntrinsicKind.StringPredicate, "(value) - convention-insensitive comparison"),
         Pred("empty", IntrinsicKind.StringPredicate, "- string is empty"),
@@ -57,6 +58,7 @@ public static class IntrinsicRegistry
         Pred("count", IntrinsicKind.CollectionPredicate, "((object) => bool) - count items matching predicate"),
         Pred("contains", IntrinsicKind.CollectionPredicate, "(value) - list contains value", ["ct"]),
         Pred("containsAny", IntrinsicKind.CollectionPredicate, "(values) - list contains any value from list", ["ca"]),
+        Pred("containsAll", IntrinsicKind.CollectionPredicate, "(values) - list contains every value from list"),
         Pred("empty", IntrinsicKind.CollectionPredicate, "- collection is empty"),
 
         // ── universal predicates ─────────────────────────────────────────────
@@ -152,12 +154,12 @@ public static class IntrinsicRegistry
     /// <summary>
     /// Collection-level function names (incl. aliases, case-insensitive) that provider pushdown must
     /// not treat as property names: collection transforms, utility functions, and the collection
-    /// predicates other than the string/collection-dual <c>contains</c>/<c>containsAny</c>.
+    /// predicates other than the string/collection-dual <c>contains</c>/<c>containsAny</c>/<c>containsAll</c>.
     /// </summary>
     public static HashSet<string> CollectionFunctionNames() =>
         All.Where(o =>
                 o.Kind is IntrinsicKind.CollectionTransform or IntrinsicKind.Utility
-                || (o.Kind is IntrinsicKind.CollectionPredicate && o.Name is not ("contains" or "containsAny")))
+                || (o.Kind is IntrinsicKind.CollectionPredicate && o.Name is not ("contains" or "containsAny" or "containsAll")))
            .SelectMany(o => o.AllNames)
            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 }

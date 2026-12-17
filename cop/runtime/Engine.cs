@@ -468,14 +468,15 @@ public static class Engine
             }
         }
 
+        IReadOnlySet<string> exclusions = ExclusionsFor(rootPath);
         ProviderQuery query = new ProviderQuery
         {
             RootPath = rootPath,
-            ExcludedDirectories = ExcludedDirectoryNames
+            ExcludedDirectories = exclusions
         };
 
         await using ProviderQueryService queryService =
-            new ProviderQueryService(rootPath, ExcludedDirectoryNames, diagLog);
+            new ProviderQueryService(rootPath, exclusions, diagLog);
 
         foreach ((string? dir, PackageMetadata? meta) in providerPackages)
         {
@@ -1072,7 +1073,7 @@ public static class Engine
                     RootPath = Path.IsPathRooted(path)
                         ? path
                         : Path.GetFullPath(Path.Combine(rootPath, path)),
-                    ExcludedDirectories = ExcludedDirectoryNames
+                    ExcludedDirectories = queryService.ExcludedDirectories
                 };
                 return queryService.CreateValue(providerName, providerQuery);
             }
@@ -1437,6 +1438,13 @@ public static class Engine
         "dist", "build", "out", ".next", ".cache"
     };
 
+    /// <summary>
+    /// Returns the traversal exclusions for <paramref name="rootPath"/>: the directory names above
+    /// plus every path Git ignores under that root.
+    /// </summary>
+    internal static IReadOnlySet<string> ExclusionsFor(string rootPath) =>
+        new PathExclusions(ExcludedDirectoryNames, rootPath);
+
     private static void DetectProviderPackage(
         string copDirPath, List<(string Dir, PackageMetadata Meta)> providerPackages)
     {
@@ -1490,7 +1498,7 @@ public static class Engine
             ProviderLoader.RegisterSchema(loaded.Instance, context.TypeRegistry);
             RegisterQueryableProviderCollections(context.Bridge!.Evaluator.GlobalEnvironment,
                 loaded.PackageName, loaded.Schema,
-                new ProviderQuery { RootPath = context.RootPath, ExcludedDirectories = ExcludedDirectoryNames },
+                new ProviderQuery { RootPath = context.RootPath, ExcludedDirectories = context.QueryService.ExcludedDirectories },
                 context.QueryService);
             RegisterProviderFunctions(context.Bridge, loaded.PackageName, loaded.Instance, analysisContext);
 
@@ -1499,7 +1507,7 @@ public static class Engine
                 new ProviderQuery
                 {
                     RootPath = context.RootPath,
-                    ExcludedDirectories = ExcludedDirectoryNames
+                    ExcludedDirectories = context.QueryService.ExcludedDirectories
                 }, errors, cancellationToken);
 
             // Initialize capabilities (document loaders, file parsers, etc.)
@@ -1716,7 +1724,7 @@ public static class Engine
             ProviderQuery query = new ProviderQuery
             {
                 RootPath = context.RootPath,
-                ExcludedDirectories = ExcludedDirectoryNames
+                ExcludedDirectories = context.QueryService.ExcludedDirectories
             };
             await ProviderLoader.QueryAndRegisterAsync(
                 new ProviderLoader.LoadedProvider(bp.Instance, bp.Schema, bp.Name),
@@ -1734,7 +1742,7 @@ public static class Engine
         {
             context.QueryService.RegisterProvider(bp.Name, bp.Instance, bp.Schema);
             RegisterQueryableProviderCollections(bridge.Evaluator.GlobalEnvironment, bp.Name, bp.Schema,
-                new ProviderQuery { RootPath = context.RootPath, ExcludedDirectories = ExcludedDirectoryNames },
+                new ProviderQuery { RootPath = context.RootPath, ExcludedDirectories = context.QueryService.ExcludedDirectories },
                 context.QueryService);
             RegisterProviderFunctions(bridge, bp.Name, bp.Instance, analysisContext);
         }

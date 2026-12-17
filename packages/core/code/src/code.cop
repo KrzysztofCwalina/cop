@@ -390,8 +390,9 @@ export function codebase(providers : [Codebase]) : Codebase => {
 }
 
 ## Tests whether a file's path starts with any of the given folders, e.g. ['tests/', 'samples/'].
-export predicate inFolders(File, folders : [string]) =>
-    folders:any((folder) => File.Path:startsWith(folder))
+## A missing file (nic) is in no folder.
+export predicate inFolders(File?, folders : [string]) =>
+    File != nic && folders:any((folder) => File.Path:startsWith(folder))
 
 ## Removes the source elements whose files are in any of the given folders.
 ## Projects and SourceScopes are kept so project-level context stays complete.

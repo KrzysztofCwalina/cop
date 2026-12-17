@@ -4,10 +4,10 @@ using NUnit.Framework;
 namespace Cop.Tests.Lang.Cli;
 
 /// <summary>
-/// End-to-end test that the common auto-restore path (<c>cop &lt;file&gt;.cop</c>) places an
-/// imported package's instructions into the repository's
-/// <c>.github/instructions/{name}.instructions.md</c> with the correct applyTo front-matter, and
-/// does so idempotently.
+/// End-to-end tests that <c>cop run</c> never writes instruction files into the checked folder,
+/// while the placement used by <c>cop init</c> writes an imported package's instructions into
+/// <c>.github/instructions/{name}.instructions.md</c> with the correct applyTo front-matter,
+/// idempotently.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -58,7 +58,7 @@ public class InstructionAutoRestoreTests
     }
 
     [Test]
-    public async Task AutoRestore_PlacesImportedPackageInstructions_Idempotently()
+    public async Task Run_DoesNotWriteInstructionsIntoTheCheckedFolder()
     {
         var repo = NewTempRepo();
         try
@@ -69,17 +69,35 @@ public class InstructionAutoRestoreTests
 
             var exit = await RunInRepoAsync(repo, "program.cop");
             Assert.That(exit, Is.EqualTo(0), "program should run cleanly");
+            Assert.That(Directory.Exists(Path.Combine(repo, ".github")), Is.False,
+                "cop run must not write .github/instructions into the target; only cop init does");
+        }
+        finally { TryDelete(repo); }
+    }
+
+    [Test]
+    public void InitPlacement_PlacesImportedPackageInstructions_Idempotently()
+    {
+        var repo = NewTempRepo();
+        try
+        {
+            WriteLocalInstructionPackage(repo, "demo-instr-checks", "**/*.cs", "# Demo Guide\n\nUse PascalCase.\n");
+            var checks = Path.Combine(repo, "cop-checks");
+            Directory.CreateDirectory(checks);
+            File.WriteAllText(Path.Combine(checks, "main.cop"),
+                $"feed '{Path.Combine(repo, "packages").Replace('\\', '/')}'\nimport demo-instr-checks\ncommand MAIN = foreach [1 2] => 'n={{item}}'\n");
+
+            RunCommand.PlaceInstructionsForImports(checks, repo, null);
 
             var placed = Path.Combine(repo, ".github", "instructions", "demo-instr-checks.instructions.md");
-            Assert.That(File.Exists(placed), Is.True, "auto-restore should place package instructions");
+            Assert.That(File.Exists(placed), Is.True, "cop init should place package instructions");
             Assert.That(File.ReadAllText(placed).Replace("\r\n", "\n"),
                 Is.EqualTo("---\napplyTo: '**/*.cs'\n---\n\n# Demo Guide\n\nUse PascalCase.\n"));
 
-            // A second run must not change the placed file (no working-tree churn).
+            // Placing again must not change the file (no working-tree churn).
             var before = File.ReadAllBytes(placed);
-            var exit2 = await RunInRepoAsync(repo, "program.cop");
-            Assert.That(exit2, Is.EqualTo(0));
-            Assert.That(File.ReadAllBytes(placed), Is.EqualTo(before), "second run must not rewrite the file");
+            RunCommand.PlaceInstructionsForImports(checks, repo, null);
+            Assert.That(File.ReadAllBytes(placed), Is.EqualTo(before), "second placement must not rewrite the file");
         }
         finally { TryDelete(repo); }
     }
